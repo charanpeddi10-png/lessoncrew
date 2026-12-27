@@ -1,0 +1,14 @@
+/* Create: two ways to get facts, and what the article says. */
+.ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px 16px; }
+.ways > div { display: grid; align-content: start; gap: 4px; min-width: 0; }
+.ways .suggest { width: 100%; }
+.suggest[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.suggest[aria-disabled="true"]:hover { background: var(--panel); }
+.suggest[aria-disabled="true"]::after { content: none; }
+.suggest-problem, .plant-only { display: grid; justify-items: start; gap: 12px; }
+.suggest-problem .error { width: 100%; }
+.suggest-problem button { max-width: 100%; overflow-wrap: anywhere; }
+.sheet .note a { color: var(--blue); overflow-wrap: anywhere; }
+.quote { font-size: 14px; }
+.quote summary { font-weight: 400; color: var(--muted); }
+.quote blockquote { padding: 4px 0 8px 12px; border-left: 2px solid var(--border); overflow-wrap: anywhere; }

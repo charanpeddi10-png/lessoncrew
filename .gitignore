@@ -1,0 +1,17 @@
+designs/
+.env
+.env.*
+!.env.example
+node_modules/
+photos/
+data/
+web/dist/
+# The example photos belong to the demo, so they must be uploaded.
+!example/photos/
+PRACTICE.md
+# Our own notes and tool settings. The app does not need them.
+.claude/
+.github/
+CLAUDE.md
+BRIEF.md
+PLAN.md

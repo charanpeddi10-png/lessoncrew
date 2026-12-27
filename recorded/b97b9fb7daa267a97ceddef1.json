@@ -1,0 +1,12 @@
+{
+  "warning": null,
+  "summary": "Farhan asks you to take his class 7B on Friday at 10:20 am for a dentist appointment, offering to take your class next week.",
+  "urgent": false,
+  "task": {
+    "title": "Decide about taking class 7B",
+    "day": "Friday",
+    "time": "10:20 am"
+  },
+  "reply": "Dear Farhan, [...].",
+  "lesson": null
+}

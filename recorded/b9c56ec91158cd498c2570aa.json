@@ -1,0 +1,19 @@
+{
+  "warning": null,
+  "summary": "Class 6 is visiting the science museum on Saturday, leaving at 7:30 am and returning by 2:00 pm.",
+  "urgent": false,
+  "task": {
+    "title": "Collect signed consent forms by Thursday",
+    "day": "Thursday",
+    "time": null
+  },
+  "reply": null,
+  "lesson": {
+    "topic": "Class 6 trip to the science museum",
+    "facts": [
+      "Class 6 will visit the science museum on Saturday.",
+      "The bus leaves the school gate at 7:30 am and returns by 2:00 pm.",
+      "Students must wear their school uniform and carry a water bottle, a packed lunch and their ID card."
+    ]
+  }
+}

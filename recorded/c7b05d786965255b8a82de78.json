@@ -1,0 +1,21 @@
+{
+  "warning": null,
+  "summary": "Half-yearly exams begin on Monday. Please explain the rules to your students before then.",
+  "urgent": false,
+  "task": {
+    "title": "Explain the exam rules before Monday",
+    "day": "Monday",
+    "time": null
+  },
+  "reply": null,
+  "lesson": {
+    "topic": "Half-Yearly Exam Rules",
+    "facts": [
+      "Reach the exam hall by 8:45 am and note that the gate closes at 9:00 am.",
+      "Carry your printed admit card and school ID card.",
+      "Mobile phones, smartwatches and calculators are not allowed.",
+      "Write only with a blue or black pen.",
+      "Do not talk or pass anything to another student, and stay in your seat until all answer sheets are collected."
+    ]
+  }
+}

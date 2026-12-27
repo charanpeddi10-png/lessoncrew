@@ -1,0 +1,13 @@
+# Leave everything out, then let in only what the public demo needs. Keys can never get in.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!src
+!web
+!recorded
+!example
+!assets
+web/dist
+**/node_modules
+**/.env*

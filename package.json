@@ -1,0 +1,36 @@
+{
+  "name": "lessoncrew",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "vite build web --logLevel warn && node src/server/main.ts",
+    "reel": "node src/cli.ts reel",
+    "record": "node src/cli.ts reel --record",
+    "job": "node src/cli.ts job",
+    "attack": "node src/cli.ts attack",
+    "attack:impersonation": "node src/cli.ts attack impersonation",
+    "attack:fake-reviews": "node src/cli.ts attack fake-reviews",
+    "attack:bad-work": "node src/cli.ts attack bad-work",
+    "test": "vite build web --logLevel warn && node --test \"test/*.test.ts\"",
+    "typecheck": "tsc && tsc -p web"
+  },
+  "dependencies": {
+    "@fontsource/jetbrains-mono": "^6.0.1",
+    "@fontsource/outfit": "^6.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.6"
+  }
+}

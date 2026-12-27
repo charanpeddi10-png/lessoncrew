@@ -1,0 +1,12 @@
+{
+  "warning": null,
+  "summary": "Student C's father requests a ten-minute meeting on Friday at 4:00 pm to discuss his son being left out of games.",
+  "urgent": false,
+  "task": {
+    "title": "Decide about meeting Joseph",
+    "day": "Friday",
+    "time": "4:00 pm"
+  },
+  "reply": "Dear Joseph, thank you for reaching out about Student C. About Friday at 4:00 pm: [...].",
+  "lesson": null
+}

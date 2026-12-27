@@ -1,0 +1,84 @@
+/* Inbox: slips on the left, one message on the sheet, the week on the right. */
+main.inbox { grid-template-columns: 320px minmax(0, 1fr) 208px; gap: 12px 16px; max-width: 1400px; padding-block: 14px 4px; }
+main.inbox > .inbox-head, main.inbox > .error, main.inbox > .caption, main.inbox > .panel:only-child { grid-column: 1 / -1; }
+main.inbox .inbox-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; }
+main.inbox .inbox-head h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 26px; }
+main.inbox .inbox-head .hint { font-weight: 400; }
+main.inbox .inbox-head p { font-size: 14px; }
+main.inbox .inbox-head .tag { padding: 2px 8px; font-size: 12px; }
+main.inbox .inbox-head .primary { min-height: 44px; }
+main.inbox .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+main.inbox b { font-weight: 500; }
+
+main.inbox .slips { list-style: none; padding: 2px 4px 8px 2px; display: grid; gap: 8px; max-height: calc(100svh - 252px); min-height: 280px; overflow: auto; scrollbar-width: thin; }
+main.inbox .slip { width: 100%; display: grid; gap: 1px; padding: 8px 12px; border-radius: 3px; text-align: left; font-weight: 400; box-shadow: 0 2px 5px #0000000f; }
+main.inbox .slip[aria-current] { border-color: var(--blue); box-shadow: inset 3px 0 var(--blue), 0 2px 5px #0000000f; }
+main.inbox .slip.bad { border-color: var(--red); }
+main.inbox .slip.bad[aria-current] { box-shadow: inset 3px 0 var(--red), 0 2px 5px #0000000f; }
+main.inbox .slip-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; }
+main.inbox .slip-meta { font-size: 12px; color: var(--muted); }
+main.inbox .slip-line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 14px; line-height: 1.35; }
+main.inbox .slip-line.writing { animation: write-line 420ms linear both; }
+main.inbox .mark-urgent, main.inbox .mark-warning { font-size: 13px; font-weight: 500; }
+main.inbox .mark-urgent { color: var(--amber); }
+main.inbox .mark-warning { color: var(--red); }
+
+main.inbox .inbox-sheet { min-height: max(300px, calc(100svh - 252px)); align-content: start; padding: 16px 20px 20px 48px; border-radius: 4px; box-shadow: 0 14px 30px -10px #00000026; }
+main.inbox .inbox-sheet::before { left: 30px; }
+main.inbox .opened { display: grid; gap: 20px 28px; align-items: start; }
+main.inbox .opened.read { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+main.inbox .letter, main.inbox .suggestions { display: grid; gap: 12px; min-width: 0; overflow-wrap: anywhere; }
+main.inbox .letter-text { white-space: pre-wrap; max-width: 62ch; }
+main.inbox .private { padding: 10px 12px; border-left: 3px solid var(--rule); background: var(--soft); font-size: 14px; }
+main.inbox .suggestions { font-size: 15px; }
+main.inbox .suggestion { padding-top: 12px; border-top: 1px solid var(--border); }
+main.inbox .suggestion:not(.row) { display: grid; gap: 8px; justify-items: start; }
+main.inbox .suggestion.row > p { flex: 1 1 160px; }
+main.inbox .suggestion .field { width: 100%; }
+main.inbox .suggestion .row > .hint { flex: 1 1 160px; }
+main.inbox .suggestion ul { padding-left: 18px; font-size: 14px; }
+main.inbox textarea { width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: inherit; font: inherit; line-height: 1.4; resize: vertical; field-sizing: content; }
+main.inbox .red-pencil { padding: 10px 14px; border: 2px solid var(--red); border-radius: 14px 5px 16px 6px; color: var(--red); }
+main.inbox .caption { padding: 8px 12px; border-left: 3px solid var(--blue); background: var(--panel); font-size: 14px; max-height: 80px; overflow: auto; }
+main.inbox .voice-name { color: var(--blue); font-size: 14px; font-weight: 500; }
+
+main.inbox .week { gap: 10px; padding: 14px 16px; }
+main.inbox .week h4 { font-size: 13px; font-weight: 500; color: var(--blue); }
+main.inbox .week ul { list-style: none; padding: 0; }
+main.inbox .week li { display: flex; align-items: start; justify-content: space-between; gap: 4px; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+main.inbox .week li > span { padding: 6px 0; }
+main.inbox .week small { display: block; font: 12px var(--mono); color: var(--muted); }
+main.inbox .week button { flex: none; width: 44px; margin-right: -14px; padding: 0; font-size: 18px; }
+main.inbox .week button::after { content: none; }
+
+main.inbox .report { gap: 12px; justify-items: start; }
+main.inbox .report .panel-head { width: 100%; }
+main.inbox .order { color: var(--red); }
+
+main.inbox .working { display: grid; justify-items: center; gap: 8px; padding: 40px 0; text-align: center; }
+main.inbox .working-art { position: relative; width: 132px; }
+main.inbox .working path { fill: none; stroke: #4a4740; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+main.inbox .working .ink { stroke: var(--blue); }
+main.inbox .working-pen { position: absolute; width: 58px; top: 22px; left: 12px; animation: aide-pen 1800ms ease-in-out infinite; }
+main.inbox .working-pen .ink { display: none; }
+@keyframes aide-pen { 0% { translate: 0 0; } 45% { translate: 62px 0; } 55% { translate: 0 26px; } 95% { translate: 62px 26px; } 100% { translate: 0 0; } }
+
+@media (min-width: 1001px) and (max-height: 760px) {
+  main.inbox .slip { padding-block: 6px; }
+  main.inbox .slip-line { -webkit-line-clamp: 1; }
+}
+@media (max-width: 1240px) {
+  main.inbox .opened.read { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 1000px) {
+  main.inbox { grid-template-columns: minmax(0, 1fr); }
+  main.inbox .slips { max-height: none; }
+  main.inbox .inbox-head .primary { order: -1; }
+  main.inbox .inbox-sheet { min-height: 0; padding: 16px 16px 20px 32px; }
+  main.inbox .inbox-sheet::before { left: 16px; }
+  main.inbox .report dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  main.inbox .report dd { margin-bottom: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  main.inbox .slip-line.writing, main.inbox .working-pen { animation: none; }
+}

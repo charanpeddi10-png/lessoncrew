@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: lessoncrew
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
