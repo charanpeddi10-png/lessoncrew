@@ -18,8 +18,10 @@ const FPS = 30;
 const FADE = 0.3;
 const PAUSE_AFTER_VOICE = 0.35;
 const READING_WORDS_PER_SECOND = 2.3;
+/** A small server has little memory, so it works slower: one video, one clip and few threads at a time. */
+const isSmall = () => !!process.env.PUBLIC_LIVE;
 /** More at the same time would slow the computer down. */
-const CLIPS_AT_ONCE = 5;
+const clipsAtOnce = () => (isSmall() ? 1 : 5);
 /** Photos darker than this (0-255) are brightened a little. */
 const DARK = 100;
 /** Width divided by height. A picture wider than this would lose too much if it had to fill an upright screen. */
@@ -145,23 +147,27 @@ async function makeClip(folder: string, clip: Clip, i: number, signal: AbortSign
   return seconds;
 }
 
-/** Joins the clips so that each one fades into the next. */
+/**
+ * Joins the clips so that each one fades into the next.
+ * Picture and sound are joined separately: together, FFmpeg keeps so many frames waiting that a small server runs out of memory.
+ */
 async function joinClips(folder: string, lengths: number[], output: string, signal: AbortSignal): Promise<number> {
-  const steps: string[] = [];
+  const pictureSteps: string[] = [];
+  const soundSteps: string[] = [];
   let total = lengths[0]!;
   for (let i = 1; i < lengths.length; i++) {
     const [v, a] = i === 1 ? ["0:v", "0:a"] : [`v${i - 1}`, `a${i - 1}`];
-    steps.push(`[${v}][${i}:v]xfade=transition=fade:duration=${FADE}:offset=${(total - FADE).toFixed(3)}[v${i}]`, `[${a}][${i}:a]acrossfade=d=${FADE}[a${i}]`);
+    pictureSteps.push(`[${v}][${i}:v]xfade=transition=fade:duration=${FADE}:offset=${(total - FADE).toFixed(3)}[v${i}]`);
+    soundSteps.push(`[${a}][${i}:a]acrossfade=d=${FADE}[a${i}]`);
     total += lengths[i]! - FADE;
   }
   const last = lengths.length - 1;
-  await run(
-    "ffmpeg",
-    ["-y", "-v", "error", ...lengths.flatMap((_, i) => ["-i", `clip${i}.mkv`]), "-filter_complex", steps.join(";"),
-      "-map", `[v${last}]`, "-map", `[a${last}]`,
-      "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", output],
-    { cwd: folder, signal },
-  );
+  const clips = lengths.flatMap((_, i) => [...(isSmall() ? ["-threads", "1"] : []), "-i", `clip${i}.mkv`]);
+  const ffmpeg = (...args: string[]) => run("ffmpeg", ["-y", "-v", "error", ...args], { cwd: folder, signal });
+  await ffmpeg(...clips, "-filter_complex", pictureSteps.join(";"), "-map", `[v${last}]`,
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", ...(isSmall() ? ["-threads", "2"] : []), "picture.mp4");
+  await ffmpeg(...clips, "-filter_complex", soundSteps.join(";"), "-map", `[a${last}]`, "-c:a", "aac", "-b:a", "128k", "sound.m4a");
+  await ffmpeg("-i", "picture.mp4", "-i", "sound.m4a", "-map", "0:v", "-map", "1:a", "-c", "copy", "-movflags", "+faststart", output);
   return total;
 }
 
@@ -206,7 +212,7 @@ export async function getVideo(plan: ReelPlan, signal: AbortSignal): Promise<{ v
   let why = "no video, because this public page cannot make new ones";
   if (!process.env.PUBLIC_DEMO) {
     try {
-      const video = await makeVideo(plan, signal);
+      const video = await (isSmall() ? inTurn(() => makeVideo(plan, signal), signal) : makeVideo(plan, signal));
       if (process.env.RECORD) saveVideo(await ingredients(plan), video);
       return { video, how: "FFmpeg" };
     } catch (error) {
@@ -216,6 +222,17 @@ export async function getVideo(plan: ReelPlan, signal: AbortSignal): Promise<{ v
   }
   const video = loadVideo(await ingredients(plan));
   return { video, how: video ? "video made earlier" : why };
+}
+
+let lastTurn: Promise<unknown> = Promise.resolve();
+/** Waits until the videos asked for earlier are finished. */
+function inTurn<T>(work: () => Promise<T>, signal: AbortSignal): Promise<T> {
+  const mine = lastTurn.then(() => {
+    signal.throwIfAborted();
+    return work();
+  });
+  lastTurn = mine.catch(() => {});
+  return mine;
 }
 
 const tenths = (seconds: number) => Math.round(seconds * 10) / 10;
@@ -229,8 +246,8 @@ export async function makeVideo(plan: ReelPlan, signal: AbortSignal): Promise<Vi
     // allSettled, so no FFmpeg is still using the folder when it is removed.
     const plans = planClips(plan);
     const clips: PromiseSettledResult<number>[] = [];
-    for (let i = 0; i < plans.length; i += CLIPS_AT_ONCE) {
-      clips.push(...(await Promise.allSettled(plans.slice(i, i + CLIPS_AT_ONCE).map((clip, j) => makeClip(folder, clip, i + j, signal)))));
+    for (let i = 0; i < plans.length; i += clipsAtOnce()) {
+      clips.push(...(await Promise.allSettled(plans.slice(i, i + clipsAtOnce()).map((clip, j) => makeClip(folder, clip, i + j, signal)))));
     }
     const failed = clips.find((c) => c.status === "rejected");
     if (failed) throw failed.reason;

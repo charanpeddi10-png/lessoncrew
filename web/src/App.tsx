@@ -93,7 +93,7 @@ export function App() {
       {opening && <Opening onDone={closeOpening} />}
       <header className="top">
         <a className="brand" href="#create">LessonCrew</a>
-        {state?.live.demo && <PublicNote />}
+        {(state?.live.demo || state?.live.shared) && <PublicNote live={state.live.shared} />}
         <nav aria-label="Screens">
           {Object.entries(SCREENS).map(([id, name]) => <a key={id} href={`#${id}`} aria-current={screen === id ? "page" : undefined}>{name}</a>)}
         </nav>

@@ -7,7 +7,9 @@ import { BadRequest } from "./bad-request.ts";
 
 const COOKIE = "visitor";
 const MINUTE = 60_000;
-const LIMITS = { visitors: 200, unusedMs: 120 * MINUTE, recentMs: 10 * MINUTE, changesPerMinute: 60 };
+const LIMITS = { visitors: 200, unusedMs: 120 * MINUTE, recentMs: 10 * MINUTE, changesPerMinute: 60, livePerHour: 150 };
+/** Only counted with live AI, because these use the owner's free limits. */
+const USES_AI = new Set(["/api/photos", "/api/facts", "/api/research", "/api/jobs", "/api/attacks", "/api/aide/read", "/api/aide/speak"]);
 /** The same for everybody, so it needs no World and no cookie. */
 const OPEN_TO_ALL: Routes = { "GET /api/example": () => EXAMPLE_JOB };
 
@@ -26,8 +28,13 @@ export class Visitors {
   readonly #secret = randomBytes(32);
   readonly #limits: typeof LIMITS;
   readonly #newWorld: () => World;
+  readonly #live: boolean;
+  #hour = 0;
+  #liveUses = 0;
 
-  constructor(limits: Partial<typeof LIMITS> = {}, newWorld = () => new World(undefined, LIVE_SKILLS)) {
+  /** `live` is the judges' copy: own photos and live AI, with one hourly limit for everybody together. */
+  constructor(limits: Partial<typeof LIMITS> = {}, newWorld = () => new World(undefined, LIVE_SKILLS), live = false) {
+    this.#live = live;
     this.#limits = { ...LIMITS, ...limits };
     this.#newWorld = newWorld;
   }
@@ -49,6 +56,7 @@ export class Visitors {
     const visitor = this.#visitor(id);
     // Stop must always work, so it is never counted.
     if (request.method !== "GET" && pathname !== "/api/stop") this.#countChange(visitor);
+    if (this.#live && request.method === "POST" && USES_AI.has(pathname)) this.#countLiveUse();
     return { ...visitor.site.routes, "POST /api/fresh": () => this.#startFresh(visitor) };
   }
 
@@ -64,7 +72,7 @@ export class Visitors {
     return visitor;
   }
 
-  #newSite = () => siteFor(this.#newWorld(), true);
+  #newSite = () => siteFor(this.#newWorld(), !this.#live);
 
   #startFresh(visitor: Visitor) {
     visitor.site.close();
@@ -89,6 +97,12 @@ export class Visitors {
     const minute = Math.floor(Date.now() / MINUTE);
     if (visitor.minute !== minute) Object.assign(visitor, { minute, changes: 0 });
     if (++visitor.changes > this.#limits.changesPerMinute) throw new BadRequest("That was a lot at once. Wait a minute, then try again.");
+  }
+
+  #countLiveUse() {
+    const hour = Math.floor(Date.now() / (60 * MINUTE));
+    if (this.#hour !== hour) [this.#hour, this.#liveUses] = [hour, 0];
+    if (++this.#liveUses > this.#limits.livePerHour) throw new BadRequest("The live AI has reached its limit for this hour. Try again in the next hour.");
   }
 
   #sign = (id: string) => createHmac("sha256", this.#secret).update(id).digest("base64url");

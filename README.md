@@ -49,6 +49,8 @@ With `PUBLIC_DEMO=1`, the app uses no keys. It makes only the plant lesson, from
 
 The agents, signatures, trust and attacks really run. Every visitor gets a private network, tied to a signed cookie. **Start fresh** replaces it. It is forgotten after two hours without use, or earlier if the site is full or restarts. [DEPLOY.md](DEPLOY.md) explains how to put it on Railway or Render.
 
+**With live AI:** set `PUBLIC_LIVE=1` and the keys as private variables on the host. Visitors can then use their own photos and topics. Videos are made one at a time to save memory, and everybody together can make 150 AI requests an hour. A photo or video can be opened by anyone who has its exact address, so use made-up data only.
+
 ## Run from the command line
 | Command | What it does |
 |---|---|

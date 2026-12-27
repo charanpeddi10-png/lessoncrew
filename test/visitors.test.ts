@@ -195,3 +195,14 @@ test("the usual app has a health check too, and no Start fresh", async () => {
   assert.equal(await (await fetch(`${base}/healthz`)).text(), "ok");
   assert.equal((await fetch(`${base}/api/fresh`, { method: "POST", body: "{}" })).status, 404);
 });
+
+test("the live copy takes own photos, and has one hourly limit for everybody", async () => {
+  const visitors = new Visitors({ livePerHour: 2 }, () => new World(undefined, BASIC_SKILLS), true);
+  const base = await open(createPublicApp(visitors));
+  const [ann, bob] = [await visit(base), await visit(base)];
+  assert.match(await errorOf(await ann.post("photos", {})), /not a photo/, "looked at, not refused as a public copy");
+  assert.equal((await ann.post("attacks", { name: "impersonation" })).status, 200);
+  assert.match(await errorOf(await bob.post("attacks", { name: "impersonation" })), /limit for this hour/);
+  assert.equal((await bob.post("stop", {})).status, 200);
+  assert.notEqual((await ann.state()).session, (await bob.state()).session);
+});

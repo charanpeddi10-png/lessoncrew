@@ -1,5 +1,7 @@
 # Used by both Railway and Render, so the two hosts run exactly the same thing.
 FROM node:24-slim
+# FFmpeg makes the videos when live AI is on.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN chown node:node /app
 USER node

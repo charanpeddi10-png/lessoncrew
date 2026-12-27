@@ -52,7 +52,7 @@ export interface StateView {
   running: boolean;
   /** Why unfinished work is waiting, if it is. */
   problem: string | null;
-  live: { ai: boolean; voice: boolean; /** The public site: recorded replies, and an own network for each visitor. */ demo: boolean };
+  live: { ai: boolean; voice: boolean; /** The public site: recorded replies, and an own network for each visitor. */ demo: boolean; /** Public with live AI. Also an own network for each visitor. */ shared: boolean };
   agents: AgentView[];
   jobs: JobView[];
   /** The newest practice jobs, which the test attacks use. */
@@ -106,7 +106,7 @@ export function viewOf(world: World, running: boolean, attack: StateView["attack
     session: sessionOf(world),
     running,
     problem: world.agents.find((a) => a.problem)?.problem ?? null,
-    live: { ai: !!process.env.GEMINI_API_KEY, voice: !!process.env.SARVAM_API_KEY, demo: !!process.env.PUBLIC_DEMO },
+    live: { ai: !!process.env.GEMINI_API_KEY, voice: !!process.env.SARVAM_API_KEY, demo: !!process.env.PUBLIC_DEMO, shared: !!process.env.PUBLIC_LIVE },
     agents, jobs, practice, attack, log: store.log(logAfter),
   };
 }

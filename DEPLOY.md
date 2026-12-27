@@ -1,7 +1,9 @@
 # Put LessonCrew online
 
-You need a GitHub account. You do not need any keys: the public demo uses recorded AI replies.
-Pick one host. You can also use both, as two separate links.
+You need a GitHub account. There are two ways to run it:
+
+- **Live** (Railway): judges can use their own photos and topics. It needs your AI keys and about 1 GB of memory.
+- **Recorded** (Render, or Railway without keys): only the plant lesson, from recorded AI replies. The agents and attacks still really run.
 
 | | Railway | Render |
 |---|---|---|
@@ -9,7 +11,7 @@ Pick one host. You can also use both, as two separate links.
 | Card | Its docs say no card | Render says no card, but some users report being asked for one |
 | When nobody visits | Stays awake during the trial. Sleeps on the free plan | Sleeps after 15 minutes. The next visit takes about a minute |
 
-Never add your AI keys on the host. The public demo does not need them.
+Do not add keys on Render's free plan. It has too little memory to make videos.
 
 ## 1. Put the code on GitHub
 
@@ -43,7 +45,11 @@ If a key ever gets onto GitHub, make a new key and cancel the old one. Deleting 
 2. Make a new project from your GitHub repo and choose `lessoncrew`. It reads `railway.json` and `Dockerfile`, so there is nothing to fill in.
 3. Wait until the deployment is marked as successful.
 4. Open the service, then **Settings**, **Networking**, **Public Networking**, and press **Generate Domain**. If it asks for a port, use the one the app prints in the deploy log.
-5. That address is your link.
+5. That address is your link. It now runs in the recorded way.
+6. For live AI, open **Variables** and add these four yourself: `PUBLIC_LIVE` with the value `1`, `GEMINI_API_KEY`, `NVIDIA_API_KEY` and `SARVAM_API_KEY`. Then deploy the changes.
+7. The top of the page now says **Live copy**. To go back to recorded replies, delete `PUBLIC_LIVE`.
+
+Keys belong only in Variables, never in a file on GitHub. Everybody who has the link shares your free AI limits, so give it only to the judges. After the judging, delete the keys there.
 
 ## 2b. Render
 

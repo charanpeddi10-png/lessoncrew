@@ -7,12 +7,15 @@ import type { StateView } from "../src/server/view.ts";
 import { BASIC_SKILLS, EXAMPLE_JOB, World } from "../src/world.ts";
 
 let base = "";
-// A slow writer, so there is time to press Stop.
+// The first script is never finished, so there is always time to press Stop. The later ones are only slow.
+let firstScript = true;
 const world = new World(undefined, {
   ...BASIC_SKILLS,
   quill: async (work) => {
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(resolve, 600);
+    const endless = firstScript;
+    firstScript = false;
+    await new Promise<void>((resolve, reject) => {
+      const timer = endless ? undefined : setTimeout(resolve, 600);
       work.signal.addEventListener("abort", () => { clearTimeout(timer); reject(work.signal.reason); });
     });
     return BASIC_SKILLS.quill(work);

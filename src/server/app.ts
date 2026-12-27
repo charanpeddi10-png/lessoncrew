@@ -140,7 +140,7 @@ export function createApp(world: World): Server {
 
 /** `routesFor` finds the routes for the person who asks. It may also set a cookie. */
 export function serve(routesFor: (request: IncomingMessage, response: ServerResponse, pathname: string) => Routes): Server {
-  return createServer(async (request, response) => {
+  const server = createServer(async (request, response) => {
     const reply = (status: number, data: unknown) =>
       response.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" }).end(JSON.stringify(data));
     try {
@@ -164,4 +164,7 @@ export function serve(routesFor: (request: IncomingMessage, response: ServerResp
       if (!response.headersSent) reply(500, { error: "Something went wrong on our side. Try again." });
     }
   });
+  // Longer than a host waits. Otherwise it may use a connection that we are just closing, and the visitor sees an error.
+  server.keepAliveTimeout = 65_000;
+  return server;
 }

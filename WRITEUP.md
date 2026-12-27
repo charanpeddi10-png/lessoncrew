@@ -45,7 +45,7 @@ You can type your own false fact. The bad work test first keeps the trusted writ
 - **A signed lesson.** The reel shows who wrote, checked and built it, with their signatures and the video's fingerprint.
 - **Aide, an assistant that can be tricked but still cannot send.** One message in its made-up inbox hides an order to forward students' marks. A test agent with the same permissions obeys it twice. The network refuses both times, as its owner never signed a "send" permission. Its trust falls from 10 to 0.
 - **Research with proof.** The AI finds a Wikipedia article and suggests facts. Our code drops any fact whose quote is not really in the article. A person still approves them.
-- **A safe public copy.** Every visitor gets a private network, with recorded AI replies and no keys.
+- **A safe public copy.** Every visitor gets a private network. It runs on recorded AI replies, or on live AI with an hourly limit.
 
 ## What we left out, and why
 - **Appeals, and secret test jobs for the checker.** The main flow came first.
