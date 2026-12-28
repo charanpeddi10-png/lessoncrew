@@ -76,6 +76,17 @@ test("GAP: two fake owners who do real work together can lift each other a littl
   assert.ok(gain > 0 && gain < 0.5, `gained ${gain}`);
 });
 
+test("GAP: an agent that takes a job and does nothing holds it until a person stops it", async () => {
+  const world = new World();
+  const idle = new Agent(world.network, { id: "idle", name: "Idle", owner: newOwner("lazy-owner"), role: "script", worker: writeScript });
+  const jobId = world.network.postJob(EXAMPLE_JOB);
+  idle.send("offer", { jobId });
+  world.network.assignOpenJobs();
+  assert.equal(await world.run(jobId), false); // Idle never hands anything in
+  world.stop("idle");
+  assert.equal(await world.run(jobId), true);
+});
+
 test("a lie that was never checked is reported as not tested, not as blocked", async () => {
   const world = new World(undefined, { ...BASIC_SKILLS, lens: async () => { throw new Error("the AI is busy"); } });
   const report = await badWork(world);
@@ -89,4 +100,33 @@ test("bad work can attack any lesson, not only the example", async () => {
   const report = await badWork(world, "Cows have nine legs", lesson);
   assert.equal(report.result, "blocked");
   assert.ok(world.network.store.jobs().every((job) => job.topic === "Cows" && job.practice));
+});
+
+test("a cheat cannot use a friendly checker while the trusted one is busy", async () => {
+  const world = new World();
+  await world.run(world.network.postJob(EXAMPLE_JOB)); // Lens has earned some trust
+  const lie = "Plants take in oxygen to make food.";
+  const cheat = new Agent(world.network, {
+    id: "cheat", name: "Cheat", owner: newOwner("cheat-owner"), role: "script",
+    worker: async ({ job }) => ({ output: job.facts.map((text, fact) => ({ text: fact === 0 ? lie : text, fact, photo: fact % job.photos.length })), madeWith: "a lie" }),
+  });
+  const friend = new Agent(world.network, {
+    id: "friend", name: "Friend", owner: newOwner("friend-owner"), role: "check",
+    worker: async ({ script }) => ({ output: script!.map(() => ({ ok: true, reason: "Looks good to me" })), madeWith: "a favour" }),
+  });
+  // An honest lesson keeps Lens busy. Then the cheat gets a job, because both writers are stopped.
+  const honest = world.network.postJob(EXAMPLE_JOB);
+  while (!world.network.store.tasksOfAgent("lens").some((t) => t.status === "assigned")) await world.round([world.agent("quill"), world.agent("inky")]);
+  const target = world.network.postJob(EXAMPLE_JOB);
+  for (let i = 0; i < 6; i++) await world.round([cheat, friend]);
+  const tasks = world.network.store.tasksOfJob(target);
+  assert.equal(tasks[0]!.agentId, "cheat", "the cheat really had the job");
+  assert.equal(tasks.length, 1, "nobody checked it yet, and it waits for Lens");
+  // As soon as Lens is free, the lie is found.
+  await world.run(honest);
+  await world.run(target, [cheat, friend, ...world.agents]);
+  const log = world.network.store.log().filter((e) => e.jobId === target).map((e) => e.text);
+  assert.ok(log.some((text) => text.startsWith("Lens rejected")), log.join("\n"));
+  assert.ok(!log.some((text) => text.startsWith("Friend")), "the friend never got the work");
+  assert.ok(world.network.trust("cheat") < 10, "the cheat lost trust");
 });

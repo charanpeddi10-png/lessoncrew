@@ -32,11 +32,21 @@ const candidate = (id: string, over: Partial<Candidate> = {}): Candidate => ({
 test("the most trusted agent that can do the job comes first", () => {
   const need = { role: "check" as const, notAgents: new Set(["failed"]), notOwners: new Set(["friend-owner"]) };
   const ranked = rank([
-    candidate("low"), candidate("best", { trust: 40 }), candidate("busy", { trust: 90, busy: true }),
+    candidate("low"), candidate("best", { trust: 40 }), candidate("busy", { trust: 15, busy: true }),
     candidate("friend", { trust: 90 }), candidate("failed", { trust: 90 }), candidate("cheat", { trust: 0 }),
     candidate("not-allowed", { trust: 90, permissions: [] }), candidate("stopped", { trust: 90, status: "stopped" }),
   ], need);
   assert.deepEqual(ranked.filter((r) => r.eligible).map((r) => r.agentId), ["best", "low"]);
+});
+
+test("nobody takes a check while a checker with the same or more trust is only busy", () => {
+  const need = { role: "check" as const, notAgents: new Set<string>(), notOwners: new Set<string>() };
+  const free = (...all: Candidate[]) => rank(all, need).filter((r) => r.eligible).map((r) => r.agentId);
+  const busy = candidate("busy", { busy: true });
+  assert.deepEqual(free(busy, candidate("same"), candidate("less", { trust: 10 }), candidate("more", { trust: 30 })), ["more"]);
+  assert.match(rank([busy, candidate("same")], need).find((r) => r.agentId === "same")!.why, /waiting for busy, who has trust 20/);
+  // One who could not do the work anyway is not worth waiting for.
+  assert.deepEqual(free({ ...busy, status: "stopped" }, candidate("same")), ["same"]);
 });
 
 test("the log cannot be edited, even directly in the database", () => {
