@@ -31,7 +31,6 @@ function missing(photos: string[], topic: string, facts: string[], approved: boo
   if (photos.length === 0) return "Add at least one photo.";
   if (topic.trim().length < 2) return "Write a topic.";
   if (written.length < MIN_FACTS) return `Write at least ${MIN_FACTS} facts.`;
-  if (written.length < photos.length) return `Write at least one fact for each photo. You have ${photos.length} photos.`;
   if (written.some((f) => f.trim().length < 5)) return "Each fact needs at least 5 letters.";
   if (!approved) return "Read the suggested facts, then tick the box.";
   return null;

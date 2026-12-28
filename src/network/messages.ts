@@ -62,5 +62,4 @@ export const jobInput = z
     facts: z.array(z.string().trim().min(5).max(200)).min(3).max(6),
     manner: z.enum(MANNERS).default("story"),
     practice: z.boolean().default(false),
-  })
-  .refine((j) => j.facts.length >= j.photos.length, "needs at least one fact per photo");
+  });

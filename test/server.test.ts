@@ -62,6 +62,14 @@ test("a photo is saved as a clean JPEG, and junk is refused", async () => {
   }
 });
 
+test("three facts are enough for six photos, and the lesson is finished", async () => {
+  const photos = Array.from({ length: 6 }, (_, i) => EXAMPLE_JOB.photos[i % EXAMPLE_JOB.photos.length]!);
+  const reply = await post("jobs", { ...EXAMPLE_JOB, facts: EXAMPLE_JOB.facts.slice(0, 3), photos });
+  assert.equal(reply.status, 200, await reply.clone().text());
+  const { id } = await reply.json();
+  await until("done", (s) => s.jobs.some((j) => j.id === id && j.status === "done"));
+});
+
 test("bad jobs are refused with a message a person can use", async () => {
   const cases: [object, RegExp][] = [
     [{ ...EXAMPLE_JOB, facts: ["One fact here"] }, /at least 3 facts/],

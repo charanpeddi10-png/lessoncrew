@@ -12,7 +12,7 @@ const NEMOTRON = "nvidia/nemotron-3.5-super-vl-120b-a12b";
  * The writer and the checker come from different companies, so they are less likely to share a mistake.
  */
 const TEAM = {
-  photos: [GEMINI_LITE, GEMINI_LITE, GEMINI, GEMINI_LITE],
+  photos: [GEMINI_LITE, GEMINI_LITE, GEMINI, GEMINI_LITE, GEMINI_LITE],
   /** Only names an article, so the fastest one goes first. */
   pick: [GEMINI_LITE, QWEN, GEMINI, GEMINI_LITE],
   facts: [QWEN, GEMINI_LITE, GEMINI, GEMINI_LITE],

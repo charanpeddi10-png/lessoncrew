@@ -99,7 +99,8 @@ export async function describePhotos(photos: string[], signal: AbortSignal): Pro
 
 export async function writeStory(job: Job, style: string, fix: Fix | null, signal: AbortSignal): Promise<Answer<ScriptLine[]>> {
   const photos = await describePhotos(job.photos, signal);
-  const count = fix ? fix.lines.length : Math.min(MAX_LINES, Math.max(job.facts.length + (job.manner === "story" ? 1 : 0), job.photos.length));
+  // With more photos than facts, some photos are left out. More lines would only say a fact twice.
+  const count = fix ? fix.lines.length : Math.min(MAX_LINES, job.facts.length + (job.manner === "story" ? 1 : 0));
   const line = z.strictObject({ text: z.string().min(1).max(200), fact: z.int().min(0), photo: z.int().min(0) });
   const shape = z.strictObject({ lines: z.array(line).length(count) })
     .refine(({ lines }) => scriptProblems(job, lines).length === 0, "the story misses a fact or most of the photos")

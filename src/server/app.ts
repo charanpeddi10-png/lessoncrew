@@ -34,7 +34,7 @@ const newJob = z.strictObject({
   facts: z.array(z.string().trim().min(5, "Each fact needs at least 5 letters.").max(200, "Keep each fact under 200 letters.")).min(3, "Write at least 3 facts.").max(6, "Use up to 6 facts."),
   /** Left out when the teacher wants the agents to decide. */
   manner: z.enum(MANNERS).optional(),
-}).refine((job) => job.facts.length >= job.photos.length, "Write at least one fact for each photo.");
+});
 const factRequest = z.strictObject({ topic, photos });
 const attackChoice = z.strictObject({
   name: z.enum(Object.keys(ATTACKS) as [AttackName, ...AttackName[]]),
