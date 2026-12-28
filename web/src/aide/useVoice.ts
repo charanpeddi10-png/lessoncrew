@@ -9,6 +9,9 @@ interface Speech {
   spoken: Spoken | null;
 }
 
+/** A moment of silence. Phones only allow sound that starts with a tap, and the real voice comes seconds later. */
+const SILENCE = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+
 function browserVoice(text: string) {
   const words = new SpeechSynthesisUtterance(text);
   words.lang = "en-IN";
@@ -25,8 +28,10 @@ export function useVoice(onError: (message: string) => void) {
 
   const stop = useCallback(() => {
     turn.current++;
-    audio.current?.pause();
-    audio.current = null;
+    if (audio.current) {
+      audio.current.onended = null;
+      audio.current.pause();
+    }
     window.speechSynthesis?.cancel();
     setSpeech(null);
   }, []);
@@ -42,14 +47,19 @@ export function useVoice(onError: (message: string) => void) {
       if (problem) onError(problem);
     };
     setSpeech({ id, spoken: null });
+    // Both voices are started here, inside the tap. The same player is used again when the words arrive.
+    const player = (audio.current ??= new Audio());
+    player.src = SILENCE;
+    player.play().catch(() => {});
+    window.speechSynthesis?.speak(new SpeechSynthesisUtterance(""));
     try {
       const spoken = await api<Spoken>("aide/speak", { id });
       if (mine !== turn.current) return;
       setSpeech({ id, spoken });
       if (spoken.wav) {
-        audio.current = new Audio(`data:audio/wav;base64,${spoken.wav}`);
-        audio.current.onended = () => finish();
-        await audio.current.play();
+        player.src = `data:audio/wav;base64,${spoken.wav}`;
+        player.onended = () => finish();
+        await player.play();
       } else if (window.speechSynthesis) {
         const words = browserVoice(spoken.text);
         words.onend = () => finish();

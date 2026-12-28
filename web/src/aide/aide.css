@@ -7,6 +7,8 @@ main.inbox .inbox-head .hint { font-weight: 400; }
 main.inbox .inbox-head p { font-size: 14px; }
 main.inbox .inbox-head .tag { padding: 2px 8px; font-size: 12px; }
 main.inbox .inbox-head .primary { min-height: 44px; }
+main.inbox .inbox-head .inbox-news { flex-basis: 100%; color: var(--blue); font-weight: 500; }
+main.inbox .inbox-news:empty { display: none; }
 main.inbox .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 main.inbox b { font-weight: 500; }
 
@@ -73,6 +75,7 @@ main.inbox .working-pen .ink { display: none; }
 @media (max-width: 1000px) {
   main.inbox { grid-template-columns: minmax(0, 1fr); }
   main.inbox .slips { max-height: none; }
+  main.inbox .week.empty { display: none; }
   main.inbox .inbox-head .primary { order: -1; }
   main.inbox .inbox-sheet { min-height: 0; padding: 16px 16px 20px 32px; }
   main.inbox .inbox-sheet::before { left: 16px; }

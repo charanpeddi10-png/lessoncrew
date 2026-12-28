@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AideView, TrickReport } from "../../../src/aide/types.ts";
+import type { AideView, Reading, TrickReport } from "../../../src/aide/types.ts";
 import type { StateView } from "../../../src/server/view.ts";
 import { api } from "../api.ts";
 import { DOODLE } from "../doodles.tsx";
@@ -23,6 +23,12 @@ function Working({ title, hint }: { title: string; hint: string }) {
       <p className="hint">{hint}</p>
     </div>
   );
+}
+
+function sortedNews(readings: Reading[]) {
+  const urgent = readings.filter((r) => r.urgent).length;
+  const warned = readings.filter((r) => r.warning).length;
+  return `Aide sorted ${readings.length} messages: ${urgent} urgent, ${warned} not to trust. Choose one to open it.`;
 }
 
 interface Props {
@@ -106,9 +112,13 @@ export function InboxScreen({ live, onLesson }: Props) {
         </div>
         <div className="row">
           <button type="button" className="danger" disabled={!open || busy !== null} onClick={trick}>{busy === "trick" ? "Trying to trick it…" : "Try to trick Aide"}</button>
-          {readings && <VoiceButton voice={voice} id={null} label="Read out the round-up" />}
-          <button type="button" className="primary" disabled={!open || busy !== null} onClick={read}>{busy === "read" ? "Aide is reading…" : readings ? "Read them again" : "Let Aide read them"}</button>
+          {readings
+            ? <VoiceButton voice={voice} id={null} label="Play the summary" main />
+            : <button type="button" className="primary" disabled={!open || busy !== null} onClick={read}>{busy === "read" ? "Aide is sorting…" : "Sort my messages"}</button>}
+          {readings && live.ai && view.madeWith?.includes("no AI") && <button type="button" disabled={busy !== null} onClick={read}>The AI was busy. Try again</button>}
         </div>
+        {/* On a phone the sheet is far below the list, so the news is told here too. */}
+        <p className="inbox-news" role="status">{busy === "read" ? `Aide is reading ${view.messages.length} messages. ${live.ai ? "This takes about 10 to 20 seconds." : "This will not take long."}` : readings ? sortedNews(readings) : ""}</p>
       </header>
       {error && <p className="error" role="alert">{error}</p>}
       {roundUp && <p className="caption" tabIndex={0}><VoiceName voice={voice} id={null} /> {roundUp}</p>}

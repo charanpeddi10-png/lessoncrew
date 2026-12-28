@@ -7,7 +7,7 @@ const clock = (p: Planned) => Date.parse(`1 Jan 2000 ${p.time ?? ""}`) || 0;
 export function Week({ schedule, busy, onRemove }: { schedule: Planned[]; busy: boolean; onRemove: (id: number) => void }) {
   const days = DAYS.map((day) => ({ day, things: schedule.filter((p) => p.day === day).sort((a, b) => clock(a) - clock(b)) })).filter((d) => d.things.length);
   return (
-    <section className="panel week" aria-label="My week">
+    <section className={days.length ? "panel week" : "panel week empty"} aria-label="My week">
       <h3>My week</h3>
       {days.length === 0 && <p className="hint">Nothing planned yet. When you press “Add to my week”, it shows here.</p>}
       {days.map(({ day, things }) => (

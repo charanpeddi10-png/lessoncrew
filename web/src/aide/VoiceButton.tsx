@@ -1,10 +1,10 @@
 import type { Voice } from "./useVoice.ts";
 
 /** Starts the voice, and stops it when pressed again. A null id means the round-up. */
-export function VoiceButton({ voice, id, label }: { voice: Voice; id: string | null; label: string }) {
+export function VoiceButton({ voice, id, label, main }: { voice: Voice; id: string | null; label: string; main?: boolean }) {
   const mine = voice.speech?.id === id ? voice.speech : null;
   return (
-    <button type="button" onClick={() => (mine ? voice.stop() : void voice.start(id))}>
+    <button type="button" className={main ? "primary" : undefined} onClick={() => (mine ? voice.stop() : void voice.start(id))}>
       {mine ? (mine.spoken ? "Stop the voice" : "Getting the voice… Stop") : label}
     </button>
   );
