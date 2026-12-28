@@ -157,6 +157,26 @@ test("a real video is made, even with strange characters, and its hash is right"
   }
 });
 
+test("a voice on the last page changes only the sound, not the pictures or the length", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "remember-"));
+  const ffmpeg = async (...args: string[]) => (await promisify(execFile)("ffmpeg", args)).stdout;
+  const wav = join(folder, "voice.wav");
+  await ffmpeg("-v", "error", "-f", "lavfi", "-i", "sine=d=1", wav);
+  const plan = { topic: "Leaves", topicWav: null, facts: ["one", "two", "three"], shots: [{ caption: "Leaves are green.", photo: "example/photos/plant.jpg", wav: null }] };
+  const quiet = await makeVideo(plan, never());
+  const spoken = await makeVideo({ ...plan, recapWav: await readFile(wav) }, never());
+  const files = [quiet, spoken].map((v) => join(import.meta.dirname, "..", v.file));
+  try {
+    const [before, after] = await Promise.all(files.map((file) => ffmpeg("-v", "error", "-i", file, "-map", "0:v", "-f", "md5", "-")));
+    assert.equal(after, before, "every picture is the same");
+    assert.deepEqual([spoken.seconds, spoken.starts], [quiet.seconds, quiet.starts]);
+    assert.notEqual(spoken.sha256, quiet.sha256, "the voice is there");
+  } finally {
+    await Promise.all([...new Set(files)].map((file) => rm(file)));
+    await rm(folder, { recursive: true });
+  }
+});
+
 test("captions sit right under a picture that is shown whole", () => {
   const words = timeWords("Carry your admit card.", { start: 0, end: 2 }, []);
   assert.match(captionFile("Exam rules", words, 2, 1200), /Under,,0,0,1200,,/);
