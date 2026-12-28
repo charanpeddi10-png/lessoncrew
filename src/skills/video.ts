@@ -39,6 +39,8 @@ interface ReelPlan {
   topicWav: Buffer | null;
   facts: string[];
   shots: Shot[];
+  /** One short line for the last page. Without it, that page is silent. */
+  recapWav?: Buffer | null;
 }
 
 interface Clip {
@@ -47,6 +49,8 @@ interface Clip {
   wav: Buffer | null;
   /** Used only when there is no voice. */
   silentSeconds: number;
+  /** The clip stays this long even if its voice is shorter. */
+  atLeast?: number;
   /** Extra filters for the background. */
   look: string;
   move: Move;
@@ -152,7 +156,7 @@ async function makeClip(folder: string, clip: Clip, i: number, signal: AbortSign
   ]);
   const shape = width / height;
   const place = clip.readable || shape > TOO_WIDE ? placeWhole(shape) : null;
-  const frames = Math.ceil((FADE + sound.seconds + PAUSE_AFTER_VOICE + FADE) * FPS);
+  const frames = Math.ceil((FADE + Math.max(sound.seconds, clip.atLeast ?? 0) + PAUSE_AFTER_VOICE + FADE) * FPS);
   const seconds = frames / FPS;
   const later = ({ start, end }: Pause): Pause => ({ start: start + FADE, end: end + FADE });
   const pauses = sound.pauses.map(later);
@@ -217,7 +221,7 @@ async function joinClips(folder: string, lengths: number[], output: string, sign
 const silentSecondsFor = (text: string) => Math.max(1.5, text.split(/\s+/).length / READING_WORDS_PER_SECOND);
 
 /** A title, one clip per script line, then the teacher's facts as a reminder. */
-function planClips({ topic, topicWav, facts, shots }: ReelPlan): Clip[] {
+function planClips({ topic, topicWav, facts, shots, recapWav = null }: ReelPlan): Clip[] {
   return [
     {
       photo: shots[0]!.photo, readable: shots[0]!.readable, wav: topicWav, silentSeconds: silentSecondsFor(topic), move: MOVES[0]!,
@@ -231,7 +235,7 @@ function planClips({ topic, topicWav, facts, shots }: ReelPlan): Clip[] {
       writing: (speech, pauses, seconds, top) => captionFile(topic, timeWords(shot.caption, speech, pauses), seconds, top),
     })),
     {
-      photo: shots.at(-1)!.photo, wav: null, silentSeconds: recapSeconds(facts), move: MOVES[0]!,
+      photo: shots.at(-1)!.photo, wav: recapWav, silentSeconds: recapSeconds(facts), atLeast: recapSeconds(facts), move: MOVES[0]!,
       look: ",gblur=sigma=110,eq=saturation=2,drawbox=color=black@0.62:t=fill",
       writing: (_speech, _pauses, seconds) => recapFile(facts, seconds),
     },
