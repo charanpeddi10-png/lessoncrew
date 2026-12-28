@@ -1,7 +1,7 @@
 import type { Worker } from "../agents/agent.ts";
 import * as basic from "../agents/workers.ts";
 import { repeatedLine, sameText, saysTwice, scriptProblems } from "../network/checks.ts";
-import type { Fix, Job, LineVerdict, ScriptLine } from "../network/types.ts";
+import type { Manner, Fix, Job, LineVerdict, ScriptLine } from "../network/types.ts";
 import type { Skills } from "../world.ts";
 import { AiUnavailable, hasAiKey } from "./ai.ts";
 import { checkStory, describePhotos, writeStory } from "./story.ts";
@@ -72,6 +72,13 @@ export const checkWithAi: Worker = async (work) => {
 /** A picture with more writing than this is there to be read. */
 const READABLE_LETTERS = 20;
 
+/** Spoken while the facts appear on the last page. It teaches nothing, so no checker needs to see it. */
+const REMEMBER = "Remember these things.";
+const REMEMBER_LIMIT_MS = 8_000;
+/** Asked for after the other voices, so it can never cost a lesson one of those. If it fails, the last page is silent. */
+const sayRemember = async (manner: Manner, signal: AbortSignal) =>
+  (await speak(REMEMBER, manner, AbortSignal.any([signal, AbortSignal.timeout(REMEMBER_LIMIT_MS)])).catch(() => null))?.wav ?? null;
+
 const buildVideo: Worker = async (work) => {
   const { job, script, signal } = work;
   if (job.practice) return basic.buildReel(work);
@@ -82,7 +89,8 @@ const buildVideo: Worker = async (work) => {
   // Without an AI key nobody can say which pictures hold writing. Wide ones are still shown whole.
   const seen = await describePhotos(job.photos, signal).catch(() => null);
   const shots = script!.map((line, i) => ({ caption: line.text, photo: job.photos[line.photo]!, readable: (seen?.[line.photo]?.words.length ?? 0) >= READABLE_LETTERS, wav: silent ? null : voices[i]!.wav }));
-  const { video, how } = await getVideo({ topic: job.topic, topicWav: silent ? null : title!.wav, facts: job.facts, shots }, signal);
+  const recapWav = silent ? null : await sayRemember(job.manner, signal);
+  const { video, how } = await getVideo({ topic: job.topic, topicWav: silent ? null : title!.wav, facts: job.facts, shots, recapWav }, signal);
   const scenes = script!.map((line) => ({ caption: line.text, photo: line.photo }));
   // A video made earlier has the voice from that day, even if today's voices are live.
   const voice = how === "video made earlier" && !silent ? "Sarvam voice, recorded earlier" : (silent ?? all.find((v) => v.madeWith.includes("recorded")) ?? title!).madeWith;
