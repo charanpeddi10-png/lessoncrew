@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { Video } from "../network/types.ts";
 import { loadVideo, saveVideo } from "./recordings.ts";
-import { captionFile, RECAP_STEP, recapFile, timeWords, titleFile, type Pause } from "./captions.ts";
+import { captionFile, recapFile, recapSeconds, timeWords, titleFile, type Pause } from "./captions.ts";
 
 const run = promisify(execFile);
 const ROOT = join(import.meta.dirname, "../..");
@@ -50,12 +50,17 @@ interface Clip {
   /** Extra filters for the background. */
   look: string;
   move: Move;
+  /** Left out for the title and the last page. */
+  closer?: Move;
+  /** This photo was on screen before. A full-screen photo then starts with the closer look, and a whole picture gets one. */
+  again?: boolean;
   writing: (speech: Pause, pauses: Pause[], clipSeconds: number, captionTop?: number) => string;
 }
 
-/** Zoom, then the centre of the picture from top (0) to bottom (1). `p` runs from 0 to 1. */
+/** Zoom, then which part of the picture is shown: from left (0) to right (1), and from top (0) to bottom (1). `p` runs from 0 to 1. */
 interface Move {
   zoom: string;
+  x?: string;
   y: string;
 }
 const MOVES: Move[] = [
@@ -64,6 +69,22 @@ const MOVES: Move[] = [
   { zoom: "1.18-0.14*p", y: "0.5" },
   { zoom: "1.3", y: "0.75-0.5*p" },
 ];
+/** The second look at a photo during a long line. `z` is how close the photo can be shown before it turns blurry. */
+const CLOSER: Move[] = [
+  { zoom: "z-0.08+0.08*p", y: "0.4" },
+  { zoom: "z", x: "0.25+0.5*p", y: "0.5" },
+  { zoom: "z-0.08*p", y: "0.62" },
+  { zoom: "z", x: "0.75-0.5*p", y: "0.45" },
+];
+/** A line that takes longer than this gets two looks, so no picture stands still for long. */
+const LONG_CLIP = 4.5;
+/** A look shorter than this feels like a mistake. */
+const SHORTEST_LOOK = 2;
+const CLOSEST = 1.5;
+/** The fewest pixels of the real photo across the screen. Fewer look blurry. */
+const SHARP_PIXELS = 520;
+/** A wide photo that was already shown whole may be a little softer up close. */
+const SOFT_PIXELS = 400;
 
 async function listen(file: string, signal: AbortSignal): Promise<{ speech: Pause; pauses: Pause[]; seconds: number }> {
   const [{ stdout }, { stderr }] = await Promise.all([
@@ -84,10 +105,10 @@ async function brighten(photo: string, signal: AbortSignal): Promise<string> {
   return light < DARK ? `eq=gamma=${Math.min(1.45, 1 + (DARK - light) / 100).toFixed(2)}:saturation=1.12,` : "";
 }
 
-async function shapeOf(photo: string, signal: AbortSignal): Promise<number> {
+async function sizeOf(photo: string, signal: AbortSignal): Promise<{ width: number; height: number }> {
   const { stdout } = await run("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", photo], { signal });
   const [width, height] = stdout.trim().split(",").map(Number);
-  return width! / height!;
+  return { width: width!, height: height! };
 }
 
 /** Fills the screen with the photo. */
@@ -107,30 +128,52 @@ function placeWhole(shape: number): { top: number; caption: number } {
 /** Shows all of it, over a dark, soft copy of itself. */
 const whole = (top: number) => "split[back][front];[back]scale=216:384:force_original_aspect_ratio=increase,crop=216:384,gblur=sigma=24,scale=2160:3840,eq=brightness=-0.22:saturation=0.8[blur];"
   + `[front]scale=${PICTURE.width * 2}:${PICTURE.height * 2}:force_original_aspect_ratio=decrease[all];[blur][all]overlay=(W-w)/2:${top * 2}`;
-const GENTLE: Move = { zoom: "1+0.03*p", y: "0.5" };
+/** Slowly across a picture that is wider than the screen. */
+const ACROSS: Move[] = [{ zoom: "1.18", x: "p", y: "0.5" }, { zoom: "1.18", x: "1-p", y: "0.5" }];
+const GENTLE: Move[] = [{ zoom: "1+0.06*p", y: "0.5" }, { zoom: "1.06-0.06*p", y: "0.5" }];
+
+/** The pause nearest to the middle, so the picture changes between two phrases. Null if the clip is too short for two looks. */
+export function cutAt(seconds: number, pauses: Pause[]): number | null {
+  if (seconds < LONG_CLIP) return null;
+  const middle = seconds / 2;
+  const times = pauses.map((p) => p.end).filter((t) => t >= SHORTEST_LOOK && t <= seconds - SHORTEST_LOOK);
+  return times.sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))[0] ?? middle;
+}
 
 /** One moving photo with writing and sound. All text goes in through files, so it can never become a command. */
 async function makeClip(folder: string, clip: Clip, i: number, signal: AbortSignal): Promise<number> {
   const inFolder = (name: string) => join(folder, name);
   const photo = resolve(ROOT, clip.photo);
   if (clip.wav) await writeFile(inFolder(`voice${i}.wav`), clip.wav);
-  const [sound, light, shape] = await Promise.all([
+  const [sound, light, { width, height }] = await Promise.all([
     clip.wav ? listen(inFolder(`voice${i}.wav`), signal) : { speech: { start: 0, end: clip.silentSeconds }, pauses: [], seconds: clip.silentSeconds },
     brighten(photo, signal),
-    shapeOf(photo, signal),
+    sizeOf(photo, signal),
   ]);
+  const shape = width / height;
   const place = clip.readable || shape > TOO_WIDE ? placeWhole(shape) : null;
-  const move = place ? GENTLE : clip.move;
   const frames = Math.ceil((FADE + sound.seconds + PAUSE_AFTER_VOICE + FADE) * FPS);
   const seconds = frames / FPS;
   const later = ({ start, end }: Pause): Pause => ({ start: start + FADE, end: end + FADE });
-  await writeFile(inFolder(`writing${i}.ass`), clip.writing(later(sound.speech), sound.pauses.map(later), seconds, place?.caption));
+  const pauses = sound.pauses.map(later);
+  await writeFile(inFolder(`writing${i}.ass`), clip.writing(later(sound.speech), pauses, seconds, place?.caption));
 
-  const withProgress = (formula: string) => formula.replaceAll("p", `(on/${frames})`);
-  const picture = [
+  const across = Math.min(width, (height * 9) / 16);
+  const closest = Math.min(CLOSEST, across / (place ? SOFT_PIXELS : SHARP_PIXELS));
+  // Up close, words would be cut off. A wide photo is first shown whole, and only later may a part of it fill the screen.
+  const mayCut = clip.closer && !clip.readable && (place ? clip.again && closest >= 1 : closest >= 1.2);
+  const cut = mayCut ? cutAt(seconds, pauses) : null;
+  const usual = { base: place ? whole(place.top) : FILL, move: place ? GENTLE[i % 2]! : clip.move };
+  const closer = { base: FILL, move: place ? ACROSS[i % 2]! : clip.closer! };
+  const looks = (cut === null ? [usual] : clip.again && !place ? [closer, usual] : [usual, closer]).map(({ base, move }, n) => {
+    const first = Math.round((cut ?? 0) * FPS);
+    const length = cut === null ? frames : n === 0 ? first : frames - first;
+    const fill = (formula: string) => formula.replaceAll("p", `(on/${length})`).replaceAll("z", closest.toFixed(2));
     // Twice the final size, because zooming at the final size looks shaky.
-    `${light}${place ? whole(place.top) : FILL}${clip.look}`,
-    `zoompan=z='${withProgress(move.zoom)}':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)*(${withProgress(move.y)})':d=${frames}:s=1080x1920:fps=${FPS}`,
+    return `${base}${clip.look},zoompan=z='${fill(move.zoom)}':x='(iw-iw/zoom)*(${fill(move.x ?? "0.5")})':y='(ih-ih/zoom)*(${fill(move.y)})':d=${length}:s=1080x1920:fps=${FPS},setsar=1`;
+  });
+  const picture = [
+    light + (looks.length === 1 ? looks[0] : `split[one][two];[one]${looks[0]}[first];[two]${looks[1]}[second];[first][second]concat=n=2`),
     `ass=writing${i}.ass:fontsdir=.`,
     "scale=in_range=full:out_range=tv,format=yuv420p", // normal video colours, for every player
   ].join(",");
@@ -139,7 +182,7 @@ async function makeClip(folder: string, clip: Clip, i: number, signal: AbortSign
   await run(
     "ffmpeg",
     ["-y", "-v", "error", "-i", photo, ...input,
-      "-filter_complex", `[0:v]${picture}[v];[1:a]aresample=48000,aformat=channel_layouts=mono,adelay=${FADE * 1000},volume=0.85,apad[a]`,
+      "-filter_complex", `[0:v]${picture}[v];[1:a]aresample=48000,aformat=channel_layouts=mono,adelay=${FADE * 1000},volume=1.2,alimiter=limit=0.85:level=disabled,apad[a]`,
       "-map", "[v]", "-map", "[a]", "-t", String(seconds),
       "-c:v", "libx264", "-preset", "ultrafast", "-crf", "14", "-threads", "3", "-c:a", "pcm_s16le", `clip${i}.mkv`],
     { cwd: folder, signal },
@@ -183,12 +226,13 @@ function planClips({ topic, topicWav, facts, shots }: ReelPlan): Clip[] {
     },
     ...shots.map((shot, i): Clip => ({
       photo: shot.photo, readable: shot.readable, wav: shot.wav, silentSeconds: silentSecondsFor(shot.caption), move: MOVES[(i + 1) % MOVES.length]!,
+      closer: CLOSER[i % CLOSER.length]!, again: shots.slice(0, i).some((s) => s.photo === shot.photo),
       look: "",
       writing: (speech, pauses, seconds, top) => captionFile(topic, timeWords(shot.caption, speech, pauses), seconds, top),
     })),
     {
-      photo: shots.at(-1)!.photo, wav: null, silentSeconds: facts.length * RECAP_STEP + 1.6, move: MOVES[0]!,
-      look: ",gblur=sigma=110,eq=brightness=-0.3",
+      photo: shots.at(-1)!.photo, wav: null, silentSeconds: recapSeconds(facts), move: MOVES[0]!,
+      look: ",gblur=sigma=110,eq=saturation=2,drawbox=color=black@0.62:t=fill",
       writing: (_speech, _pauses, seconds) => recapFile(facts, seconds),
     },
   ];

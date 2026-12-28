@@ -58,6 +58,12 @@ export function chunk(words: TimedWord[]): TimedWord[][] {
     if (fits) last.push(word);
     else chunks.push([word]);
   }
+  // One word left over at the end of a phrase looks lost, so it gets a word from the group before it.
+  for (let i = 1; i < chunks.length; i++) {
+    const [before, group] = [chunks[i - 1]!, chunks[i]!];
+    if (group.length > 1 || before.length < 3 || endsPhrase(before.at(-1)!.text)) continue;
+    if (before.at(-1)!.text.length + 1 + group[0]!.text.length <= MAX_LETTERS) group.unshift(before.pop()!);
+  }
   return chunks;
 }
 
@@ -87,10 +93,10 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
 ${[
   style("Caption", 104, 8, 2, 80, 430),
   style("Under", 112, 8, 8, 60, 0),
-  style("Topic", 40, 3, 8, 80, 120),
+  style("Topic", 46, 4, 8, 80, 120),
   style("Title", titleSize, 6, 5, 90, 0),
   style("Heading", 104, 5, 8, 80, 300),
-  style("Facts", factSize, 4, 5, 110, 0),
+  style("Facts", factSize, 4, 5, 90, 0),
 ].join("\n")}
 
 [Events]
@@ -118,13 +124,37 @@ export function titleFile(topic: string, clipSeconds: number, top?: number): str
   return file([show("Title", 0, clipSeconds, (top ? "{\\an8}" : "") + pop + safe(topic), top)], top || topic.length > 36 ? 100 : 136);
 }
 
-export const RECAP_STEP = 0.7;
+/** Time to read each fact before the next one comes, quicker than the lesson because the children just heard it. */
+const READ_LETTERS_PER_SECOND = 26;
+/** There is no voice here, so with many facts they come quicker. A long silence feels like the video is broken. */
+const LONGEST_LIST = 6.5;
+function stepsOf(facts: string[]): number[] {
+  const steps = facts.map((fact) => Math.max(0.9, fact.length / READ_LETTERS_PER_SECOND));
+  const total = steps.reduce((sum, step) => sum + step, 0);
+  return total > LONGEST_LIST ? steps.map((step) => (step / total) * LONGEST_LIST) : steps;
+}
+export const recapSeconds = (facts: string[]) => stepsOf(facts).reduce((sum, step) => sum + step, 0) + 2;
+
+const LIST = { width: 900, height: 1250, biggest: 78, smallest: 40 };
+/** The biggest letters with which the whole list still fits. A letter is about 0.45 as wide as it is high. */
+export function factSize(facts: string[]): number {
+  for (let size = LIST.biggest; size > LIST.smallest; size -= 2) {
+    const perLine = LIST.width / (size * 0.45) - 3;
+    const lines = facts.reduce((sum, fact) => sum + Math.ceil((fact.length + 3) / perLine), 0) + facts.length - 1;
+    if (lines * size * 1.05 <= LIST.height) return size;
+  }
+  return LIST.smallest;
+}
+
 /** The facts appear one after another, in the teacher's exact words. */
 export function recapFile(facts: string[], clipSeconds: number): string {
-  const letters = facts.join("").length;
+  const wait = stepsOf(facts);
+  let at = 0.3;
   const steps = facts.map((_, i) => {
+    const from = at;
+    at += wait[i]!;
     const list = facts.map((fact, j) => `${j <= i ? VISIBLE : HIDDEN}${YELLOW}${j + 1}  ${WHITE}${safe(fact)}`).join("\\N\\N");
-    return show("Facts", 0.3 + i * RECAP_STEP, i === facts.length - 1 ? clipSeconds : 0.3 + (i + 1) * RECAP_STEP, list);
+    return show("Facts", from, i === facts.length - 1 ? clipSeconds : at, list);
   });
-  return file([show("Heading", 0, clipSeconds, `${YELLOW}Remember`), ...steps], undefined, letters > 500 ? 40 : letters > 260 ? 50 : 62);
+  return file([show("Heading", 0, clipSeconds, `${YELLOW}Remember`), ...steps], undefined, factSize(facts));
 }

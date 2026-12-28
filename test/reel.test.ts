@@ -1,14 +1,18 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
+import { promisify } from "node:util";
 import { Agent, newOwner } from "../src/agents/agent.ts";
 import { writeScript } from "../src/agents/workers.ts";
+import { saysTwice } from "../src/network/checks.ts";
 import type { ScriptLine } from "../src/network/types.ts";
 import { checkWithAi, inTeachersWords, LIVE_SKILLS, writeWithAi } from "../src/skills/live.ts";
-import { captionFile, chunk, timeWords } from "../src/skills/captions.ts";
-import { makeVideo } from "../src/skills/video.ts";
+import { captionFile, chunk, factSize, recapSeconds, timeWords } from "../src/skills/captions.ts";
+import { cutAt, makeVideo } from "../src/skills/video.ts";
 import { BASIC_SKILLS, EXAMPLE_JOB, World } from "../src/world.ts";
 
 // These tests never use the internet or real keys.
@@ -55,6 +59,18 @@ test("a fact is never lost when its line is rejected, even if a teaser claims th
   assert.equal(fixed.at(-1)!.text, "Plants give out oxygen.");
   const twice = [...lines.slice(0, 3), { ...lines[4]!, text: "Plants give out oxygen" }, lines[4]!];
   assert.equal(inTeachersWords(job, { lines: twice, verdicts, last: true }).length, 4, "but it is not said twice");
+});
+
+test("a rejected line is left out when another line already says all of its fact, and the beginning stays", () => {
+  const job = { ...EXAMPLE_JOB, id: 1, status: "open", practice: false, facts: ["Melting is the change from ice to liquid water", "Ice is not warm", "Heat melts ice"] } as unknown as Parameters<typeof inTeachersWords>[0];
+  const line = (text: string, fact: number) => ({ text, fact, photo: fact });
+  const texts = (lines: ScriptLine[], bad: number[]) => inTeachersWords(job, { lines, verdicts: lines.map((_, i) => ({ ok: !bad.includes(i), reason: "" })), last: true }).map((l) => l.text);
+  const told = line("But then it melts... the change from ice to liquid water.", 0);
+  assert.deepEqual(texts([told, line("Ice is not warm.", 1), line("Heat melts ice.", 2), line("And melting is magic!", 0)], [3]).length, 3);
+  // "warm" alone does not say "not warm".
+  assert.ok(texts([told, line("Ice likes to be warm.", 1), line("Warm ice?", 1), line("Heat melts ice.", 2)], [2]).includes("Ice is not warm."));
+  // Two rejected lines with the same fact: the first one stays, because the story starts there.
+  assert.equal(texts([line("Magic!", 0), line("Ice is not warm.", 1), line("Heat melts ice.", 2), line("More magic!", 0)], [0, 3])[0], "Melting is the change from ice to liquid water.");
 });
 
 test("a photo that suits no line may be left out, and the log says so", async () => {
@@ -145,4 +161,54 @@ test("captions sit right under a picture that is shown whole", () => {
   const words = timeWords("Carry your admit card.", { start: 0, end: 2 }, []);
   assert.match(captionFile("Exam rules", words, 2, 1200), /Under,,0,0,1200,,/);
   assert.match(captionFile("Exam rules", words, 2), /Caption,,0,0,0,,/);
+});
+
+test("a corrected line that repeats another line is never used", async () => {
+  process.env.GEMINI_API_KEY = "made-up-key";
+  const job = { ...EXAMPLE_JOB, id: 1, status: "open", practice: false };
+  const lines = [
+    { text: "Quietly, plants take in carbon dioxide to make food.", fact: 0, photo: 0 },
+    { text: "Leaves use sunlight to make food at night.", fact: 1, photo: 1 },
+    { text: "Roots take in water from the soil.", fact: 2, photo: 2 },
+    { text: "And plants give out oxygen.", fact: 3, photo: 0 },
+  ];
+  const again = lines.map((line, i) => (i === 1 ? { ...line, text: "Quietly, the plants take in carbon dioxide to make food!" } : line));
+  assert.equal(saysTwice(again), true);
+  assert.equal(saysTwice(lines), false);
+  globalThis.fetch = async (_url, init) => {
+    const asksPhotos = String(init!.body).includes("cannot see them");
+    const reply = asksPhotos ? { photos: job.photos.map(() => ({ shows: "a green plant", words: "" })) } : { lines: again };
+    return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] });
+  };
+  const fix = { lines, verdicts: lines.map((_, i) => ({ ok: i !== 1, reason: "" })), last: false };
+  const { output } = await writeWithAi("calm")({ job, fix, signal: never() } as unknown as Parameters<ReturnType<typeof writeWithAi>>[0]);
+  assert.equal((output as ScriptLine[])[1]!.text, "Leaves use sunlight to make food.");
+});
+
+test("a long line gets two looks, cut at the pause nearest to the middle", () => {
+  assert.equal(cutAt(4, []), null);
+  assert.equal(cutAt(8, []), 4);
+  assert.equal(cutAt(8, [{ start: 0.5, end: 1 }, { start: 4.4, end: 4.7 }, { start: 7.2, end: 7.5 }]), 4.7);
+});
+
+test("no word stands alone when it can have company", () => {
+  const words = timeWords("It reaches out wide with its green leaves, then waits.", { start: 0, end: 5 }, []);
+  assert.deepEqual(chunk(words).map((group) => group.map((w) => w.text).join(" ")), ["It reaches out wide", "with its", "green leaves,", "then waits."]);
+});
+
+test("the reminder uses big letters for few words, and gives time to read", () => {
+  const [short, long] = [["Plants give out oxygen", "Roots take in water", "Leaves use sunlight"], Array.from({ length: 6 }, () => "x".repeat(200))];
+  assert.ok(factSize(short) > 70);
+  assert.ok(factSize(long) >= 40 && factSize(long) < factSize(short));
+  assert.ok(recapSeconds(long) > recapSeconds(short) && recapSeconds(short) >= 4.5 && recapSeconds(long) <= 9);
+});
+
+test("a wide photo that is shown twice still makes a video", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "wide-"));
+  const photo = join(folder, "wide.jpg");
+  await promisify(execFile)("ffmpeg", ["-v", "error", "-f", "lavfi", "-i", "testsrc=s=1600x1057", "-frames:v", "1", photo]);
+  const shot = { caption: "This line is long enough to be shown in two different ways on the screen.", photo, wav: null };
+  const { file } = await makeVideo({ topic: "Wide", topicWav: null, facts: ["one", "two", "three"], shots: [shot, shot] }, never());
+  await rm(join(import.meta.dirname, "..", file));
+  await rm(folder, { recursive: true });
 });
