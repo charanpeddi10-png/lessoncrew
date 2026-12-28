@@ -36,7 +36,7 @@ export async function savePhoto(bytes: Buffer): Promise<string | null> {
   try {
     const work = promisify(execFile)(
       "ffmpeg",
-      ["-v", "error", "-f", format, "-i", "pipe:0", "-vf", "scale='min(1440,iw)':-2", "-frames:v", "1", "-map_metadata", "-1", "-q:v", "4", "-f", "mjpeg", "pipe:1"],
+      ["-v", "error", "-f", format, "-i", "pipe:0", "-vf", "scale='min(1920,iw)':-2", "-frames:v", "1", "-map_metadata", "-1", "-q:v", "4", "-f", "mjpeg", "pipe:1"],
       { encoding: "buffer", maxBuffer: MAX_PHOTO_BYTES, timeout: 20_000 },
     );
     work.child.stdin!.on("error", () => {}); // FFmpeg may close early on a broken photo

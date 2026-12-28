@@ -6,6 +6,7 @@
   color: var(--text); background: var(--grain) var(--bg); font: 400 16px/1.5 Outfit, system-ui, sans-serif;
 }
 * { box-sizing: border-box; margin: 0; }
+html { scrollbar-gutter: stable; } /* so nothing jumps sideways when a page gets longer */
 body { padding-bottom: 88px; }
 h1 { font-size: clamp(32px, 5vw, 48px); font-weight: 300; line-height: 1.1; letter-spacing: -0.02em; text-wrap: balance; }
 h3 { font-size: 16px; font-weight: 500; }
@@ -149,7 +150,8 @@ dt { color: var(--muted); }
 dd { margin: 0; }
 dd ul { padding-left: 16px; }
 
-main.network { max-width: 1360px; padding-top: 14px; }
+/* The footer lies right below, so a big gap would only make the page scroll. */
+main.network { max-width: 1360px; padding-top: 14px; padding-bottom: 4px; }
 .stage, .stage-head { display: grid; gap: 16px; min-width: 0; }
 .stage-head { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 8px 32px; min-height: 66px; }
 .stage-head h2 { font-size: clamp(24px, 2.6vw, 34px); line-height: 1.15; font-weight: 500; letter-spacing: -0.01em; }

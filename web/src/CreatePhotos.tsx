@@ -118,6 +118,7 @@ export function CreatePhotos({ photos, photosNow, onChange, onRemove, note, onNo
           )}
         </div>
       )}
+      {!demo && !note && photos.length === 1 && uploading === 0 && <p className="hint">One photo works. With 2 or more, the video has more to show.</p>}
       {note && <p className="note" role="status">{note}</p>}
       {!demo && <input ref={picker} type="file" accept="image/*" multiple hidden onChange={(e) => { void addPhotos([...(e.target.files ?? [])]); e.target.value = ""; }} />}
     </fieldset>
