@@ -5,6 +5,7 @@ import type { Suggestions } from "../../src/skills/facts.ts";
 import { api, ApiError } from "./api.ts";
 import { ArticleLink, FactRow, SuggestButtons, type Source, type SuggestProblem, type Way } from "./CreateFacts.tsx";
 import { CreatePhotos } from "./CreatePhotos.tsx";
+import { InView } from "./InView.tsx";
 import { TinyPhone } from "./TinyPhone.tsx";
 import "./create.css";
 
@@ -16,6 +17,7 @@ const MANNERS: { id: Manner | null; name: string; what: string }[] = [
 ];
 const MIN_FACTS = 3;
 const MAX_FACTS = 6;
+const STILL_UPLOADING = "Your photos are still uploading. Wait a moment, then press again.";
 const BLANK = Array<string>(MIN_FACTS).fill("");
 
 /** A lesson that Aide found in a message. The teacher still adds the photos. */
@@ -35,7 +37,15 @@ function missing(photos: string[], topic: string, facts: string[], approved: boo
   return null;
 }
 
-export function CreateForm({ live, idea, onCreated }: { live: StateView["live"] | null; idea: LessonIdea | null; onCreated: () => Promise<void> }) {
+interface Props {
+  live: StateView["live"] | null;
+  /** A person stopped every agent, so nobody would take the lesson. */
+  allStopped: boolean;
+  idea: LessonIdea | null;
+  onCreated: () => Promise<void>;
+}
+
+export function CreateForm({ live, allStopped, idea, onCreated }: Props) {
   const [photos, setPhotos] = useState<string[]>([]);
   const [topic, setTopic] = useState("");
   const [facts, setFacts] = useState(BLANK);
@@ -58,22 +68,33 @@ export function CreateForm({ live, idea, onCreated }: { live: StateView["live"] 
   /** The plant example, once somebody has asked for it. */
   const [plant, setPlant] = useState<Example | null>(null);
   const topicBox = useRef<HTMLInputElement>(null);
-  /** Goes up when the topic or the photos change, so a late answer for the old ones is dropped. */
+  /** Goes up when the topic or the photos change. A late answer for the old ones is dropped, and the buttons work again at once. */
   const lesson = useRef(0);
+  /** Goes up with every press of the main button, so the same message is noticed again. */
+  const [presses, setPresses] = useState(0);
 
   const demo = live?.demo ?? false;
   const canAsk = !demo && (live?.ai ?? false);
   const isPlant = plant !== null && topic.trim() === plant.topic && photos.join() === plant.photos.join();
 
   const photosNow = useRef<string[]>([]);
+  /** Always the newest, because an upload can end long after it began. */
+  const askingNow = useRef(false);
+  function changeAsking(way: Way | null) {
+    askingNow.current = way !== null;
+    setAsking(way);
+  }
   function changePhotos(next: string[]) {
+    const dropped = askingNow.current;
     lesson.current++;
+    changeAsking(null);
     photosNow.current = next;
     setPhotos(next);
-    setSuggestProblem(null);
+    setSuggestProblem(dropped ? { text: "The photos changed while the AI was working. Press the button again.", betterTopic: "" } : null);
   }
   function changeTopic(next: string) {
     lesson.current++;
+    changeAsking(null);
     setTopic(next);
     setSuggestProblem(null);
   }
@@ -81,6 +102,7 @@ export function CreateForm({ live, idea, onCreated }: { live: StateView["live"] 
   /** An empty form, or one started from Aide's idea. AI wrote those facts, so a person must approve them. */
   function startWith(next: LessonIdea | null) {
     changePhotos([]);
+    setSuggestProblem(null);
     setTopic(next?.topic ?? "");
     setFacts(next?.facts ?? BLANK);
     setSuggested(next?.facts ?? []);
@@ -112,23 +134,25 @@ export function CreateForm({ live, idea, onCreated }: { live: StateView["live"] 
       setFacts(example.facts);
       setManner("story");
     } catch (e) {
-      setError((e as Error).message);
+      setPhotoNote((e as Error).message); // beside the button that was pressed
     }
   }
 
   async function suggest(way: Way) {
     const refuse = (text: string, betterTopic = "") => setSuggestProblem({ text, betterTopic });
     const ownFacts = (list: string[]) => list.filter((f) => f.trim() && !suggested.includes(f));
+    if (asking) return refuse("The AI is still working on your last request. Its answer will appear here.");
     setSuggestProblem(null);
     setSuggestDone("");
+    if (uploading > 0) return refuse(STILL_UPLOADING);
     if (photos.length === 0) return refuse("Add a photo first.");
     if (topic.trim().length < 2) return refuse("Write a topic first.");
     if (ownFacts(facts).length >= MAX_FACTS) return refuse(`You already have ${MAX_FACTS} facts of your own. Remove one to make room.`);
     const asked = lesson.current;
-    setAsking(way);
+    changeAsking(way);
     try {
       const suggestions = await api<Suggestions>(way, { photos, topic });
-      if (asked !== lesson.current) return refuse("The topic or the photos changed while the AI was working. Press the button again.");
+      if (asked !== lesson.current) return;
       if (!suggestions.photosSuitTopic) return refuse(`These photos do not suit the topic, so no facts were added. ${suggestions.advice}`, suggestions.betterTopic);
       const fresh = suggestions.facts.map((f) => f.fact);
       setAbout({ ...suggestions, facts: suggestions.facts.map(({ photo, ...f }) => ({ ...f, file: photos[photo]! })) });
@@ -140,19 +164,22 @@ export function CreateForm({ live, idea, onCreated }: { live: StateView["live"] 
       });
       setSuggested(fresh);
       setApproved(false);
+      setSuggestProblem(null); // such as "still working"
       setSuggestDone("The suggested facts are in the list. Read them, then tick the box below them.");
     } catch (e) {
       if (asked === lesson.current) refuse((e as Error).message);
     } finally {
-      setAsking(null);
+      if (asked === lesson.current) changeAsking(null);
     }
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const problem = demo && !isPlant ? "This public copy makes only the plant lesson. Press “Fill in the plant example” first." : missing(photos, topic, facts, approved || !needsApproval);
+    const problem = demo && !isPlant ? "This public copy makes only the plant lesson. Press “Fill in the plant example” first." : uploading > 0 ? STILL_UPLOADING
+      : missing(photos, topic, facts, approved || !needsApproval) ?? (allStopped ? "All agents are stopped. Press “Let them work” first." : null);
     setError(problem ?? "");
     setBetterTitle("");
+    setPresses((n) => n + 1);
     if (problem) return;
     setSending(true);
     try {
@@ -195,7 +222,7 @@ export function CreateForm({ live, idea, onCreated }: { live: StateView["live"] 
           <legend>What should children learn?</legend>
           <p className="hint">{MIN_FACTS} to {MAX_FACTS} true facts. These are not the script yet. One agent writes the script from them, another checks every line, and then it becomes a video with a voice.</p>
           <SuggestButtons shown={canAsk} busy={asking} uploading={uploading > 0} again={needsApproval && about !== null && !researched}
-            done={suggestDone} problem={suggestProblem} onAsk={suggest} onTopic={(better) => { changeTopic(better); topicBox.current?.focus(); }} />
+            done={needsApproval && !approved ? suggestDone : ""} problem={suggestProblem} onAsk={suggest} onTopic={(better) => { changeTopic(better); topicBox.current?.focus(); }} />
           {needsApproval && about?.message && <p className="note">What the AI understood: {about.message}</p>}
           {researched && about?.source && <ArticleLink source={about.source} />}
           {facts.map((fact, i) => {
@@ -209,7 +236,7 @@ export function CreateForm({ live, idea, onCreated }: { live: StateView["live"] 
           {facts.length < MAX_FACTS && <button type="button" className="quiet" onClick={() => setFacts([...facts, ""])}>+ Add a fact</button>}
           {needsApproval && about?.advice && <p className="note">Photo tip: {about.advice}</p>}
           {needsApproval && (
-            <label className="approve"><input type="checkbox" checked={approved} onChange={(e) => setApproved(e.target.checked)} /><span>I have read these facts. They are true and they suit my photos. {whoWrote}</span></label>
+            <label className="approve"><input type="checkbox" checked={approved} onChange={(e) => { setApproved(e.target.checked); setSuggestDone(""); }} /><span>I have read these facts. They are true and they suit my photos. {whoWrote}</span></label>
           )}
         </fieldset>
 
@@ -221,9 +248,9 @@ export function CreateForm({ live, idea, onCreated }: { live: StateView["live"] 
         </fieldset>
 
         {live && !live.ai && !demo && <p className="note">No AI key is set. The plant example uses replies recorded earlier. For any other lesson, type the facts yourself. They become the script.</p>}
-        {error && <p className="error" role="alert">{error}</p>}
+        {error && <InView press={presses}><p className="error" role="alert">{error}</p></InView>}
         {betterTitle && <button type="button" onClick={() => { changeTopic(betterTitle); setBetterTitle(""); setError(""); }}>Use “{betterTitle}” as the title</button>}
-        <button className="primary" disabled={sending || uploading > 0}>{sending ? "Checking the title…" : "Make the reel"}</button>
+        <button className="primary" disabled={sending}>{sending ? "Checking the title…" : "Make the reel"}</button>
       </form>
       <TinyPhone photos={photos} topic={topic} facts={facts} />
     </>

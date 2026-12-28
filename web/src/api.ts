@@ -9,6 +9,13 @@ const STEP_MS = 900;
 const LONGER_MS: Record<string, number> = { submitted: 2600, checked: 2600, assigned: 1400, hired: 1400, returned: 1400, impersonation: 2600 };
 const FASTEST_STEP_MS = 180;
 const CATCH_UP_MS = 20_000;
+/** How long to wait for an answer. Without a limit, a weak connection leaves the page waiting forever. The AI gets longer than its own limit on the server. */
+const PATIENCE_MS = 12_000;
+const AI_PATIENCE_MS = 130_000;
+/** Six big photos over slow mobile data. */
+const PHOTO_PATIENCE_MS = 300_000;
+const USES_AI = new Set(["facts", "research", "jobs", "aide/read", "aide/speak", "aide/trick"]);
+const patienceFor = (path: string) => (path === "photos" ? PHOTO_PATIENCE_MS : USES_AI.has(path) ? AI_PATIENCE_MS : PATIENCE_MS);
 const timeFor = (entry?: LogEntry) => LONGER_MS[entry?.type ?? ""] ?? STEP_MS;
 
 /** The server's message, and sometimes a better title. */
@@ -23,16 +30,24 @@ export class ApiError extends Error {
 
 export async function api<T>(path: string, body?: unknown): Promise<T> {
   let response: Response;
+  let data: any;
+  // Not AbortSignal.timeout, which older phones do not have.
+  const giveUp = new AbortController();
+  const limit = giveUp.signal;
+  const timer = setTimeout(() => giveUp.abort(), patienceFor(path));
   try {
-    response = await fetch(`/api/${path}`, body === undefined ? {} : {
+    response = await fetch(`/api/${path}`, body === undefined ? { signal: limit } : {
+      signal: limit,
       method: "POST",
       headers: body instanceof Blob ? {} : { "content-type": "application/json" },
       body: body instanceof Blob ? body : JSON.stringify(body),
     });
+    data = await response.json().catch((error) => { if (limit.aborted) throw error; return {}; });
   } catch {
-    throw new Error("Can't reach LessonCrew. Check that it is still running.");
+    throw new Error(limit.aborted ? "No answer came. Your connection may be slow. Try again." : "Can't reach LessonCrew. Check your connection, then try again.");
+  } finally {
+    clearTimeout(timer);
   }
-  const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new ApiError(data.error ?? "Something went wrong. Try again.", data.title);
   return data;
 }

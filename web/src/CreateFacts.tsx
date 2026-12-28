@@ -1,4 +1,5 @@
 import type { Suggestions } from "../../src/skills/facts.ts";
+import { InView } from "./InView.tsx";
 
 /** The two ways to get facts. Each one is also the name of its address on the server. */
 export type Way = "research" | "facts";
@@ -16,9 +17,10 @@ interface ButtonsProps {
   uploading: boolean;
   /** Facts from the photos are already in the list. */
   again: boolean;
-  /** Read out by screen readers when the facts are in. */
+  /** Shown when the facts are in, until they are approved. */
   done: string;
   problem: SuggestProblem | null;
+  /** Always called, so that a press never goes without an answer. */
   onAsk: (way: Way) => void;
   onTopic: (topic: string) => void;
 }
@@ -27,8 +29,8 @@ export function SuggestButtons({ shown, busy, uploading, again, done, problem, o
   const researching = "Reading Wikipedia, this can take a minute…";
   const suggesting = "Thinking of facts, this can take a minute…";
   const off = busy !== null || uploading;
-  // aria-disabled and not disabled, so the keyboard keeps its place while the AI works.
-  const press = (way: Way) => () => { if (!off) onAsk(way); };
+  // aria-disabled and not disabled, so the keyboard keeps its place while the AI works, and a press can say why it must wait.
+  const press = (way: Way) => () => onAsk(way);
   return (
     <>
       {shown && (
@@ -44,11 +46,12 @@ export function SuggestButtons({ shown, busy, uploading, again, done, problem, o
         </div>
       )}
       <p className="hidden" role="status">{busy === "research" ? researching : busy === "facts" ? suggesting : done}</p>
+      {done && <InView press={done}><p className="note" aria-hidden="true">{done}</p></InView>}
       {problem && (
-        <div className="suggest-problem">
+        <InView press={problem} className="suggest-problem">
           <p className="error" role="alert">{problem.text}</p>
           {problem.betterTopic && <button type="button" onClick={() => onTopic(problem.betterTopic)}>Use “{problem.betterTopic}” as the topic</button>}
-        </div>
+        </InView>
       )}
     </>
   );

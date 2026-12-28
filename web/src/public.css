@@ -13,4 +13,9 @@
   .status.public .state { flex: 0 0 100%; }
   .status.public button { flex: 1; padding-inline: 8px; font-size: 15px; white-space: nowrap; }
   body:has(.status.public) { padding-bottom: 128px; }
+  body:has(.status.public) .in-view { scroll-margin-bottom: 144px; }
+}
+/* Marks that drop onto the page start big. On a phone they made it wider for a moment, which pushed the Stop button off the screen. */
+@media (max-width: 1000px) {
+  main { overflow-x: clip; }
 }

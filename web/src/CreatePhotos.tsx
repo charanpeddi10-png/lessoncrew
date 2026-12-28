@@ -61,7 +61,7 @@ export function CreatePhotos({ photos, photosNow, onChange, onRemove, note, onNo
     const room = MAX_PHOTOS - now.length;
     if (fresh.length > room) problems.push(`Only ${MAX_PHOTOS} photos fit, so ${fresh.length - room} ${fresh.length - room === 1 ? "was" : "were"} left out.`);
     else if (fresh.length === 0 && problems.length === 0) problems.push(chosen.length === 1 ? "That photo is already here. Choose a different one." : "Those photos are already here. Choose different ones.");
-    onChange([...now, ...fresh].slice(0, MAX_PHOTOS));
+    if (fresh.length > 0) onChange([...now, ...fresh].slice(0, MAX_PHOTOS));
     onNote(problems.join(" "));
   }
 

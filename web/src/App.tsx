@@ -14,6 +14,8 @@ import { StatusBar } from "./StatusBar.tsx";
 
 const SCREENS = { create: "Create", network: "Network", reel: "Reel", inbox: "Inbox" };
 const NOTICE_MS = 5000;
+/** Longer than a notice, because it says what to do. */
+const ERROR_MS = 10_000;
 type Screen = keyof typeof SCREENS;
 const screenFromAddress = (): Screen => {
   const name = location.hash.slice(1);
@@ -57,6 +59,11 @@ export function App() {
     const timer = setTimeout(() => setNotice(""), NOTICE_MS);
     return () => clearTimeout(timer);
   }, [notice]);
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(""), ERROR_MS);
+    return () => clearTimeout(timer);
+  }, [error]);
 
   /** Only on the public site: this visitor gets a new network. */
   const startFresh = async () => {
@@ -77,7 +84,7 @@ export function App() {
 
   const act = async (action: "stop" | "resume", agentId?: string) => {
     setError("");
-    setNotice("");
+    setNotice(action === "stop" ? "Stopping…" : "Starting…"); // a slow connection must not look like a dead button
     try {
       await api(action, { agentId });
       await refresh();
@@ -85,6 +92,7 @@ export function App() {
     } catch (e) {
       setError((e as Error).message);
     }
+    setNotice("");
   };
 
   return (
@@ -105,7 +113,7 @@ export function App() {
           <p>They find each other, sign their work and earn trust. Start with photos and a topic.</p>
         </div>
         <Crew />
-        <CreateForm key={round} live={state?.live ?? null} idea={idea} onCreated={async () => { await refresh(); location.hash = "network"; }} />
+        <CreateForm key={round} live={state?.live ?? null} allStopped={!!state?.agents.length && state.agents.every((a) => a.attacker || a.status !== "active")} idea={idea} onCreated={async () => { await refresh(); location.hash = "network"; }} />
       </main>
       {screen !== "create" && !state && <main className="narrow"><p className="hint">{offline || "Connecting to the agents…"}</p></main>}
       {/* A new session is a new network, so these screens begin again too. */}
