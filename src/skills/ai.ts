@@ -1,3 +1,4 @@
+import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
 import { loadRecording, saveRecording } from "./recordings.ts";
 
@@ -11,12 +12,21 @@ const NEMOTRON = "nvidia/nemotron-3.5-super-vl-120b-a12b";
  * The writer and the checker come from different companies, so they are less likely to share a mistake.
  */
 const TEAM = {
-  photos: [GEMINI_LITE, GEMINI_LITE, GEMINI],
-  facts: [QWEN, GEMINI, GEMINI_LITE],
+  photos: [GEMINI_LITE, GEMINI_LITE, GEMINI, GEMINI_LITE],
+  /** Only names an article, so the fastest one goes first. */
+  pick: [GEMINI_LITE, QWEN, GEMINI, GEMINI_LITE],
+  facts: [QWEN, GEMINI_LITE, GEMINI, GEMINI_LITE],
   write: [QWEN, QWEN, GEMINI_LITE],
   check: [NEMOTRON, GEMINI_LITE, NEMOTRON],
 } as const;
-const TIME_LIMIT_MS: Record<keyof typeof TEAM, number> = { photos: 30_000, facts: 20_000, write: 20_000, check: 15_000 };
+const TIME_LIMIT_MS: Record<keyof typeof TEAM, number> = { photos: 30_000, pick: 25_000, facts: 30_000, write: 20_000, check: 15_000 };
+
+/** A person is waiting for this work. If a model is still busy after this long, the next one starts beside it, and the first usable answer wins. */
+const HEAD_START_MS: Partial<Record<keyof typeof TEAM, number>> = { pick: 4_000, facts: 8_000 };
+
+/** Only Gemini can see photos. If it says it is busy, the next try waits a little longer each time. */
+const BUSY_WAIT_MS = 2_000;
+const isBusy = (error: unknown) => error instanceof Error && /^status (429|503)$/.test(error.message);
 
 export class AiUnavailable extends Error {}
 /** NVIDIA hosts every model with a "/" in its name. */
@@ -66,22 +76,49 @@ async function askNvidia(model: string, { work, instructions, data }: Question, 
   return reply.choices?.[0]?.message?.content ?? "";
 }
 
+/** Starts one after another. The next one starts when one fails, or after the head start. Null if all of them fail. */
+export function firstGood<T>(starts: (() => Promise<T>)[], headStart?: number): Promise<T | null> {
+  return new Promise((resolve) => {
+    let next = 0;
+    let running = 0;
+    let won = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const startNext = () => {
+      clearTimeout(timer);
+      if (won) return;
+      const start = starts[next++];
+      if (!start) return void (running === 0 && resolve(null));
+      running++;
+      if (headStart !== undefined && next < starts.length) timer = setTimeout(startNext, headStart);
+      start().then((value) => { won = true; clearTimeout(timer); resolve(value); }, () => { running--; startNext(); });
+    };
+    startNext();
+  });
+}
+
 /** Live answer first, then a saved one, and otherwise `AiUnavailable`. The answer always says which it was. */
 export async function askAi<T>(question: Question, schema: z.ZodType<T>, signal: AbortSignal): Promise<Answer<T>> {
   const request = { ...question, jpegs: question.jpegs?.map((j) => j.toString("base64")) };
+  const models = TEAM[question.work].filter(keyFor);
   const failures: string[] = [];
-  for (const model of TEAM[question.work].filter(keyFor)) {
+  const enough = new AbortController();
+  const ask = async (model: string): Promise<Answer<T>> => {
     try {
-      const limit = AbortSignal.any([signal, AbortSignal.timeout(TIME_LIMIT_MS[question.work])]);
+      const limit = AbortSignal.any([signal, enough.signal, AbortSignal.timeout(TIME_LIMIT_MS[question.work])]);
       const text = await (isNvidia(model) ? askNvidia : askGemini)(model, question, z.toJSONSchema(schema), limit);
       const value = schema.parse(JSON.parse(text));
       saveRecording(request, "json", text);
       return { value, madeWith: `${model.split("/").at(-1)}, live` };
     } catch (error) {
-      signal.throwIfAborted();
       failures.push(`${model}: ${error instanceof Error ? error.message.slice(0, 100) : error}`);
+      if (question.work === "photos" && isBusy(error) && failures.length < models.length) await wait(BUSY_WAIT_MS * failures.length, undefined, { signal });
+      throw error;
     }
-  }
+  };
+  const answer = await firstGood(models.map((model) => async () => { signal.throwIfAborted(); return ask(model); }), HEAD_START_MS[question.work]);
+  enough.abort(); // the slower ones are not needed any more
+  if (answer) return answer;
+  signal.throwIfAborted();
   const saved = loadRecording(request, "json");
   if (saved) return { value: schema.parse(JSON.parse(saved.toString())), madeWith: "AI, recorded earlier" };
   throw new AiUnavailable(failures.join("; ") || "no AI key");
