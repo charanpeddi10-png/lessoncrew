@@ -31,6 +31,15 @@ export function sameText(a: string, b: string): boolean {
   return plain(a) === plain(b);
 }
 
+/** Two lines with nearly the same words. The writer checks its own story with this, because a good writer never repeats itself. */
+export function saysTwice(lines: ScriptLine[]): boolean {
+  const words = lines.map((line) => new Set(line.text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []));
+  return words.some((mine, i) => words.slice(i + 1).some((other) => {
+    const shared = [...mine].filter((word) => other.has(word)).length;
+    return shared / (mine.size + other.size - shared) >= 0.8;
+  }));
+}
+
 /** A rejected line that came back unchanged. An honest writer would have corrected it. */
 export function repeatedLine({ lines, verdicts }: Fix, now: ScriptLine[]): string | null {
   return lines.find((line, i) => !verdicts[i]!.ok && now.some((n) => sameText(n.text, line.text)))?.text ?? null;

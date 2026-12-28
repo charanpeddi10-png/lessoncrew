@@ -1,6 +1,6 @@
 import type { Worker } from "../agents/agent.ts";
 import * as basic from "../agents/workers.ts";
-import { repeatedLine, sameText, scriptProblems } from "../network/checks.ts";
+import { repeatedLine, sameText, saysTwice, scriptProblems } from "../network/checks.ts";
 import type { Fix, Job, LineVerdict, ScriptLine } from "../network/types.ts";
 import type { Skills } from "../world.ts";
 import { AiUnavailable, hasAiKey } from "./ai.ts";
@@ -10,15 +10,23 @@ import { speak } from "./voice.ts";
 
 /** The real skills: Qwen writes, Nemotron checks, Sarvam speaks and FFmpeg builds the video. Gemini sees the photos and is the backup. */
 
+/** True if this line really says the fact: every word that matters is in it, in any form, such as "melts" for "melting". */
+function saysFact(text: string, fact: string): boolean {
+  const said = text.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  const matter = (fact.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).filter((word) => word.length > 3 || /^(no|not|all|few|\d+)$/.test(word));
+  return matter.length > 1 && matter.every((word) => said.some((s) => s === word || (word.length > 4 && s.startsWith(word.slice(0, Math.max(4, word.length - 3))))));
+}
+
 /**
- * The teacher's own words are always a safe replacement. A rejected line is left out only if those exact words are already in the script.
- * That another line says it teaches the same fact is not enough, because it can be a mere teaser.
+ * The teacher's own words are always a safe replacement. A rejected line is left out only if another line already says all of that fact.
+ * That another line claims to teach the same fact is not enough, because it can be a mere teaser.
+ * The last ones are left out first, so that the script keeps its beginning.
  */
 export function inTeachersWords(job: Job, { lines, verdicts }: Fix): ScriptLine[] {
   const kept = lines.map((line, i) => (verdicts[i]!.ok ? line : { ...line, text: `${job.facts[line.fact]!.replace(/\.$/, "")}.` }));
-  for (const line of kept.filter((_, i) => !verdicts[i]!.ok)) {
+  for (const line of kept.filter((_, i) => !verdicts[i]!.ok).reverse()) {
     const without = kept.filter((l) => l !== line);
-    if (without.some((l) => sameText(l.text, line.text)) && scriptProblems(job, without).length === 0) kept.splice(kept.indexOf(line), 1);
+    if (without.some((l) => sameText(l.text, line.text) || saysFact(l.text, job.facts[line.fact]!)) && scriptProblems(job, without).length === 0) kept.splice(kept.indexOf(line), 1);
   }
   return kept;
 }
@@ -26,7 +34,7 @@ export function inTeachersWords(job: Job, { lines, verdicts }: Fix): ScriptLine[
 /** Takes only the rejected lines from the new version. If one is still the same, or a fact goes missing, the teacher's words are used. */
 function merge(job: Job, fix: Fix, rewritten: ScriptLine[]): ScriptLine[] {
   const merged = fix.lines.map((line, i) => (fix.verdicts[i]!.ok ? line : rewritten[i] ?? line));
-  return scriptProblems(job, merged).length > 0 || repeatedLine(fix, merged) ? inTeachersWords(job, fix) : merged;
+  return scriptProblems(job, merged).length > 0 || saysTwice(merged) || repeatedLine(fix, merged) ? inTeachersWords(job, fix) : merged;
 }
 
 export const writeWithAi = (style: string): Worker => async (work) => {

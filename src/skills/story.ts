@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { scriptProblems } from "../network/checks.ts";
+import { saysTwice, scriptProblems } from "../network/checks.ts";
 import type { Fix, Job, LineVerdict, Manner, ScriptLine } from "../network/types.ts";
 import { askAi, type Answer } from "./ai.ts";
 
@@ -32,7 +32,7 @@ Tell ONE connected story with a beginning, a middle and an end. The main thing i
   steps: `You give clear instructions to students while a teacher's pictures are shown. This is NOT a story.
 The topic is spoken as a title just before you begin, so do not repeat it.
 - Speak to the students directly: "Carry your printed admit card." If something is not allowed, say so plainly: "Do not carry a mobile phone."
-- One instruction in each line, in the order a student needs them. Use "First", "Then" or "Finally" only where the order really matters.
+- One instruction in each line, in the order a student needs them. Use "First", "Then" or "Finally" only where the order really matters, and "Then" at most once.
 - Each line is 1 short spoken sentence of 5 to 22 words, and never more than 180 letters.
 - No hero, no puzzle, no mystery, no surprise, no feelings and no "...". Every word must help the student do the right thing.
 - Keep "must", "do not", "only" and every item in a list exactly as strict as in the fact.`,
@@ -102,7 +102,8 @@ export async function writeStory(job: Job, style: string, fix: Fix | null, signa
   const count = fix ? fix.lines.length : Math.min(MAX_LINES, Math.max(job.facts.length + (job.manner === "story" ? 1 : 0), job.photos.length));
   const line = z.strictObject({ text: z.string().min(1).max(200), fact: z.int().min(0), photo: z.int().min(0) });
   const shape = z.strictObject({ lines: z.array(line).length(count) })
-    .refine(({ lines }) => scriptProblems(job, lines).length === 0, "the story misses a fact or most of the photos");
+    .refine(({ lines }) => scriptProblems(job, lines).length === 0, "the story misses a fact or most of the photos")
+    .refine(({ lines }) => !saysTwice(lines), "the story says one line twice");
   const sentBack = fix && { story: fix.lines, problems: fix.verdicts.flatMap((v, i) => (v.ok ? [] : [`line ${i + 1}: ${v.reason}`])) };
   const { value, madeWith } = await askAi({
     work: "write",
