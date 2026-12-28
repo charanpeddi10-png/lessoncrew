@@ -10,6 +10,8 @@ const MOST_NAMES = 3;
 const FEWEST_FACTS = 3;
 const ASKED_FACTS = 4;
 const MOST_FACTS = 6;
+/** With many photos, not every one gets a proven fact. The teacher can add one, or the writer leaves that photo out. */
+const FEWEST_PHOTOS_USED = 3;
 /** A shorter quote, such as "the engine", would prove nothing. */
 const FEWEST_QUOTE_WORDS = 4;
 
@@ -83,7 +85,7 @@ async function factsFrom(article: Article, topic: string, pictures: SeenPhoto[],
     const quote = sentencesWith(article.text, f.quote);
     return quote ? [{ ...f, quote }] : [];
   });
-  const enough = (facts: ArticleFact[]) => facts.length >= FEWEST_FACTS && new Set(facts.map((f) => f.photo)).size === pictures.length;
+  const enough = (facts: ArticleFact[]) => facts.length >= FEWEST_FACTS && new Set(facts.map((f) => f.photo)).size >= Math.min(pictures.length, FEWEST_PHOTOS_USED);
   const shape = z.strictObject({
     articleFits: z.boolean(),
     message: z.string().max(400),
@@ -93,7 +95,7 @@ async function factsFrom(article: Article, topic: string, pictures: SeenPhoto[],
     advice: z.string().max(300),
     betterTopic: z.string().trim().max(80),
   })
-    .refine((v) => !v.articleFits || enough(proven(v.facts)), "too few facts have a real quote, or a photo has no fact")
+    .refine((v) => !v.articleFits || enough(proven(v.facts)), "too few facts have a real quote, or too few photos have a fact")
     .refine((v) => !v.articleFits || hasBetterTopic(topic)(v), "a better topic is missing");
   const data = JSON.stringify({ topic, pictures, article: { title: article.title, text: article.text } });
   const { value } = await askAi({ work: "facts", instructions: FACTS, data }, shape, signal);
@@ -104,7 +106,7 @@ async function factsFrom(article: Article, topic: string, pictures: SeenPhoto[],
 async function research(topic: string, photos: string[], signal: AbortSignal): Promise<Suggestions> {
   const pictures = await describePhotos(photos, signal);
   const shape = z.strictObject({ names: z.array(z.string().trim().min(1).max(120)).max(MOST_NAMES) });
-  const { value: { names } } = await askAi({ work: "facts", instructions: PICK, data: JSON.stringify({ topic, pictures }) }, shape, signal);
+  const { value: { names } } = await askAi({ work: "pick", instructions: PICK, data: JSON.stringify({ topic, pictures }) }, shape, signal);
   const tried = new Set<string>();
   for (const name of names) {
     const article = await findArticle(name, signal);
