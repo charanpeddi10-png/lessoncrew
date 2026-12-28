@@ -12,7 +12,7 @@ A teacher gives photos, a topic and a few facts, and AI agents turn them into a 
 **Why it is hard to cheat.**
 - The score is not stored. It is worked out from a log that the database refuses to edit or delete.
 - A checker earns the same for a pass or a fail, and must have a different owner from the writer.
-- A writer must hire the most trusted free checker, so it cannot bring a friend.
+- A writer must hire the most trusted checker, and wait if that one is busy. We added the waiting rule after our own test, where a cheat's friend passed a lie while Lens was busy.
 - A review counts only after a finished job together, and a low-trust reviewer adds little.
 
 A person can stop one agent or all of them at any time.
@@ -30,7 +30,7 @@ Run on 28 December with no API keys, using `npm run attack`. Each attack gave th
 You can type your own false fact. The bad work test first keeps the trusted writers busy, or the newcomer would never get the job.
 
 ## What still gets through
-- **A friendly checker.** If every trusted checker is busy, a cheat can hire a friend's checker with another owner name. A false script passed this way in our own test.
+- **A friendly checker, if a person stops the honest ones.** Then the best one left is used.
 - **A dishonest checker** that rejects everything costs honest writers their trust. Secret test jobs would catch it.
 - **Starting again.** A punished cheat can return under a new owner name at trust 10. The same owner is refused.
 - **Fake owners who do real work** can raise each other's trust a little.

@@ -67,6 +67,10 @@ Kept as we work. Only things that really happened go in here.
 | Planned one shared network for everybody on the public site | Two judges could have stopped each other's agents | Every visitor gets a private network |
 
 The recorded example lesson was chosen from several takes, because it shows a real correction. Live runs often pass first time.
+| A cheat could let a friend check its lie while the trusted checker was busy | AI wrote the attack as a test, and the lie passed | A writer must now wait for a trusted checker who is only busy |
+| After a correction, one video said the same line twice | Made videos about an engine, a satellite dish and exam rules, and watched them | A story that repeats a line is not used. The teacher's own words go in |
+| The first close-ups cut the labels off a drawing, and crashed on wide photos | Looked at the pictures, and tried seven photo shapes | Pictures with words stay whole. All seven shapes work |
+| Joining the video needed more memory than the free server has | Ran the whole app in a container with 1 GB | Picture and sound are joined separately: 1.7 GB on the laptop became about 0.6 GB on the server |
 
 ## Ideas and where they came from
 | Idea | From |

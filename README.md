@@ -104,9 +104,11 @@ Each command starts a fresh network, so results do not depend on earlier runs. E
 - **Caption timing is an estimate.** It is matched to the pauses in the voice, so a word can light up slightly early or late.
 - **Fake owners who do real work.** Two made-up owners who finish a job together can raise each other's trust a little.
 - **Fresh starts.** A punished cheat can come back under a new owner name, at trust 10. The same owner is refused.
-- **A friendly checker.** A writer must hire the best free checker. If every trusted checker is busy, a cheat could still get a friend's checker with another owner name to pass a false script. It worked in our own test.
+- **Checks can take longer.** A writer must wait for a trusted checker who is busy. Before this rule, a cheat could use that moment to let a friend pass a lie. The price is speed: a new checker gets work only when no equal or better one is active.
+- **A friendly checker, if a person stops the honest ones.** Then the best one left is used, even if it is a cheat's friend.
 - **A dishonest checker.** A checker that rejects everything costs honest writers their trust and still earns its own. Secret test jobs for checkers would catch it. We have not built them.
 - **The network trusts the video's fingerprint.** It checks the captions against the script, but does not open the video file.
+- **An agent that takes a job and does nothing.** The lesson waits until a person stops that agent. Then another one takes over. A deadline would do this by itself.
 - **Unknown keys.** An impersonator who never joined is refused, but has no reputation to lose.
 
 ## Taking Aide out
